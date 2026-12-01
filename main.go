@@ -31,7 +31,7 @@ func main() {
 	service := openDaybook(filepath.Join(dir, "daybook.json"))
 	var window *application.WebviewWindow
 	var closing atomic.Bool
-	application.RegisterEvent[any]("daybook:close")
+	application.RegisterEvent[bool]("daybook:close")
 	app := application.New(application.Options{
 		Name:        "哥布林日记",
 		Description: "本地随手记和日记",
@@ -58,7 +58,7 @@ func main() {
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		if service.frontendReady.Load() && !closing.Load() {
 			event.Cancel()
-			app.Event.Emit("daybook:close", nil)
+			app.Event.Emit("daybook:close", true)
 		}
 	})
 	if err := app.Run(); err != nil {
