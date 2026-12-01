@@ -27,3 +27,14 @@ powershell -ExecutionPolicy Bypass -File .\build\windows\build.ps1
 - `main.go` 注册 Wails 服务并创建应用窗口。
 - `daybook.go` 负责本地读写、日记编辑和随手记整合。
 - `frontend/app.js` 负责界面状态，通过 Wails 运行时调用 Go 服务。
+
+## 插画
+
+`frontend/assets/goblin.png` 由内置 ImageGen 生成。
+
+<details>
+<summary>生成提示词</summary>
+
++> Create a small editorial spot illustration for a thoughtful Chinese-language desktop diary app. A tiny moss-green goblin with generous pointed ears sits on a low forest log and writes in a cream notebook, with a few ferns and two muted apricot mushrooms. Tender, quiet expression and original character design. Printmaking-inspired gouache and colored pencil, subtle grain, hand-drawn edges, restrained forest green and warm golden tones. Compact composition with natural clean edges, isolated on a genuinely transparent background. Sized to read as a small sidebar illustration. No lettering, no words, no frame, no watermark.
+
+</details>

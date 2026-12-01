@@ -1,8 +1,9 @@
 import { Call, Events } from "/wails/runtime.js";
 
 const $ = (id) => document.getElementById(id);
+// Wails reflects the package name of services in the executable as "main".
 const call = (method, ...args) =>
-  Call.ByName("github.com/gebulindawang/dairybook.DiaryService." + method, ...args);
+  Call.ByName("main.DiaryService." + method, ...args);
 
 const title = $("diary-title");
 const body = $("diary-body");
