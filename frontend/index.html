@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>哥布林日记</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="日历和最近日记">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true"><i class="icon icon-book"></i></span>
+        <span>哥布林日记</span>
+      </div>
+      <button type="button" id="today" class="today-button"><span class="icon icon-sun" aria-hidden="true"></span> 回到今天</button>
+
+      <section class="calendar" aria-label="选择日期">
+        <div class="calendar-toolbar">
+          <h2 id="month-label"></h2>
+          <button type="button" class="icon-button" id="previous-month" aria-label="上个月"><span class="chevron previous" aria-hidden="true"></span></button>
+          <button type="button" class="icon-button" id="next-month" aria-label="下个月"><span class="chevron" aria-hidden="true"></span></button>
+        </div>
+        <div class="calendar-week" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div id="calendar-days" class="calendar-days"></div>
+      </section>
+
+      <section class="recent" aria-labelledby="recent-heading">
+        <h2 id="recent-heading">最近日记</h2>
+        <div id="recent-diaries" class="recent-diaries"></div>
+      </section>
+      <div class="sidebar-footer"><span class="local-dot" aria-hidden="true"></span> 仅保存在本机</div>
+    </aside>
+
+    <main class="diary" aria-labelledby="diary-heading">
+      <header class="toolbar">
+        <h1 id="diary-heading">日记</h1>
+        <span id="save-state" class="save-state" role="status">正在打开…</span>
+        <button type="button" class="button secondary save-button" id="save-diary" title="Ctrl+S" disabled>保存</button>
+      </header>
+
+      <div class="diary-scroll">
+        <div class="diary-content">
+          <div class="date-banner">
+            <div class="date-copy">
+              <p id="banner-weekday" class="banner-weekday"></p>
+              <div id="banner-date" class="banner-date"></div>
+              <span id="today-tag" class="today-tag" hidden>今天</span>
+            </div>
+            <img class="goblin" src="/assets/goblin.png" alt="" draggable="false">
+          </div>
+
+          <div class="paper">
+            <input type="text" id="diary-title" class="diary-title" aria-label="日记标题" placeholder="写个标题" autocomplete="off" disabled>
+            <textarea id="diary-body" class="diary-body" aria-label="日记正文" placeholder="今天想记下什么？" spellcheck="false" disabled></textarea>
+            <div class="paper-footer"><span>正文会自动保存</span><span id="character-count">0 字</span></div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside class="notes" aria-labelledby="notes-heading">
+      <header class="toolbar notes-toolbar">
+        <h2 id="notes-heading">随手记</h2>
+        <span id="pending-count" class="note-count" aria-label="待整理数">0</span>
+      </header>
+
+      <form id="note-form" class="note-composer">
+        <textarea id="note-text" aria-label="新随手记" placeholder="有个念头，先记下来…" rows="3" spellcheck="false" disabled></textarea>
+        <div class="composer-footer">
+          <kbd title="Ctrl+Enter">Ctrl ↵</kbd>
+          <button type="submit" id="save-note" class="button primary" disabled><span aria-hidden="true">＋</span> 记一条</button>
+        </div>
+      </form>
+
+      <div class="note-filters" role="group" aria-label="随手记筛选">
+        <button type="button" id="pending-tab" aria-pressed="true">待整理</button>
+        <button type="button" id="archived-tab" aria-pressed="false">已整理</button>
+      </div>
+      <div id="note-list" class="note-list"></div>
+      <div class="merge-bar">
+        <span id="selection-count">勾选要加入的随手记</span>
+        <button type="button" id="open-merge" class="button primary" disabled>加入日记 <span aria-hidden="true">↗</span></button>
+      </div>
+    </aside>
+  </div>
+
+  <dialog id="merge-dialog" aria-labelledby="merge-heading">
+    <form id="merge-form">
+      <h2 id="merge-heading">加入日记</h2>
+      <p id="merge-description"></p>
+      <label for="merge-date">日记日期</label>
+      <input id="merge-date" type="date" required>
+      <div class="date-shortcuts">
+        <button type="button" id="merge-today" class="text-button">今天</button>
+        <button type="button" id="merge-yesterday" class="text-button">昨天</button>
+      </div>
+      <p id="merge-error" class="dialog-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="cancel-merge" class="button secondary">取消</button>
+        <button type="submit" class="button primary">确认加入</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="edit-dialog" aria-labelledby="edit-heading">
+    <form id="edit-form">
+      <h2 id="edit-heading">编辑随手记</h2>
+      <textarea id="edit-text" aria-label="随手记正文" rows="5" required></textarea>
+      <p id="edit-error" class="dialog-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="cancel-edit" class="button secondary">取消</button>
+        <button type="submit" class="button primary">保存修改</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden>
+    <span id="toast-message"></span>
+    <button type="button" id="undo-merge" hidden>撤销</button>
+    <button type="button" id="close-toast" aria-label="关闭提示">×</button>
+  </div>
+</body>
+</html>

@@ -1,0 +1,273 @@
+package main
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+type Note struct {
+	ID        string    `json:"id"`
+	Text      string    `json:"text"`
+	CreatedAt time.Time `json:"createdAt"`
+	DiaryDate string    `json:"diaryDate,omitempty"`
+}
+
+type Diary struct {
+	Date  string `json:"date"`
+	Title string `json:"title"`
+	Body  string `json:"body"`
+}
+
+type Daybook struct {
+	Notes   []Note  `json:"notes"`
+	Diaries []Diary `json:"diaries"`
+}
+
+type noteMerge struct {
+	date string
+	ids  []string
+	old  Diary
+	new  Diary
+}
+
+type DiaryService struct {
+	mu            sync.Mutex
+	path          string
+	data          Daybook
+	loadError     error
+	lastMerge     *noteMerge
+	frontendReady atomic.Bool
+	closeWindow   func()
+}
+
+func openDaybook(path string) *DiaryService {
+	service := &DiaryService{path: path, data: Daybook{Notes: []Note{}, Diaries: []Diary{}}}
+	contents, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return service
+	}
+	if err == nil {
+		err = json.Unmarshal(contents, &service.data)
+	}
+	if err != nil {
+		service.loadError = fmt.Errorf("无法读取本地日记文件 %s：%w", path, err)
+	}
+	return service
+}
+
+func (s *DiaryService) FrontendReady() { s.frontendReady.Store(true) }
+
+func (s *DiaryService) CloseWindow() {
+	if s.closeWindow != nil {
+		s.closeWindow()
+	}
+}
+
+func (s *DiaryService) Load() (Daybook, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data, s.loadError
+}
+
+func (s *DiaryService) AddNote(text string) (Daybook, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return Daybook{}, errors.New("请先写下随手记")
+	}
+	return s.change(func(next *Daybook) error {
+		next.Notes = append(next.Notes, Note{ID: rand.Text(), Text: text, CreatedAt: time.Now()})
+		return nil
+	})
+}
+
+func (s *DiaryService) EditNote(id, text string) (Daybook, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return Daybook{}, errors.New("随手记不能为空")
+	}
+	return s.change(func(next *Daybook) error {
+		index := slices.IndexFunc(next.Notes, func(note Note) bool { return note.ID == id })
+		if index < 0 {
+			return errors.New("找不到这条随手记")
+		}
+		next.Notes[index].Text = text
+		return nil
+	})
+}
+
+func (s *DiaryService) SaveDiary(date, title, body string) (Diary, error) {
+	if err := validateDate(date); err != nil {
+		return Diary{}, err
+	}
+	diary := Diary{Date: date, Title: title, Body: body}
+	_, err := s.change(func(next *Daybook) error {
+		setDiary(next, diary)
+		return nil
+	})
+	return diary, err
+}
+
+func (s *DiaryService) MergeNotes(date string, ids []string) (Daybook, error) {
+	if err := validateDate(date); err != nil {
+		return Daybook{}, err
+	}
+	selected := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		selected[id] = true
+	}
+	if len(selected) == 0 {
+		return Daybook{}, errors.New("请先选择随手记")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.loadError != nil {
+		return Daybook{}, s.loadError
+	}
+	next := s.copyData()
+	old := findDiary(next, date)
+	diary := old
+	parts := make([]string, 0, len(selected)+1)
+	if strings.TrimSpace(diary.Body) != "" {
+		parts = append(parts, diary.Body)
+	}
+	count := 0
+	for i, note := range next.Notes {
+		if !selected[note.ID] {
+			continue
+		}
+		if note.DiaryDate != "" {
+			return Daybook{}, errors.New("选中的随手记已经整理过")
+		}
+		next.Notes[i].DiaryDate = date
+		parts = append(parts, note.Text)
+		count++
+	}
+	if count != len(selected) {
+		return Daybook{}, errors.New("找不到选中的随手记")
+	}
+	diary.Body = strings.Join(parts, "\n\n")
+	setDiary(&next, diary)
+	if err := s.persist(next); err != nil {
+		return Daybook{}, err
+	}
+	s.lastMerge = &noteMerge{date: date, ids: slices.Clone(ids), old: old, new: diary}
+	return s.data, nil
+}
+
+func (s *DiaryService) UndoMerge() (Daybook, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	merge := s.lastMerge
+	if merge == nil {
+		return Daybook{}, errors.New("没有可撤销的整理")
+	}
+	next := s.copyData()
+	if findDiary(next, merge.date).Body != merge.new.Body {
+		return Daybook{}, errors.New("这篇日记的正文已修改，请在正文中手动调整")
+	}
+	for i, note := range next.Notes {
+		if slices.Contains(merge.ids, note.ID) {
+			next.Notes[i].DiaryDate = ""
+		}
+	}
+	diary := findDiary(next, merge.date)
+	diary.Body = merge.old.Body
+	setDiary(&next, diary)
+	if err := s.persist(next); err != nil {
+		return Daybook{}, err
+	}
+	s.lastMerge = nil
+	return s.data, nil
+}
+
+func (s *DiaryService) copyData() Daybook {
+	return Daybook{Notes: slices.Clone(s.data.Notes), Diaries: slices.Clone(s.data.Diaries)}
+}
+
+func (s *DiaryService) change(apply func(*Daybook) error) (Daybook, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.loadError != nil {
+		return Daybook{}, s.loadError
+	}
+	next := s.copyData()
+	if err := apply(&next); err != nil {
+		return Daybook{}, err
+	}
+	if err := s.persist(next); err != nil {
+		return Daybook{}, err
+	}
+	return s.data, nil
+}
+
+func (s *DiaryService) persist(next Daybook) error {
+	if err := writeDaybook(s.path, next); err != nil {
+		return fmt.Errorf("无法保存到 %s：%w", s.path, err)
+	}
+	s.data = next
+	return nil
+}
+
+func writeDaybook(path string, data Daybook) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(dir, ".daybook-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	encoder := json.NewEncoder(file)
+	encoder.SetIndent("", "  ")
+	writeErr := encoder.Encode(data)
+	if writeErr == nil {
+		writeErr = file.Sync()
+	}
+	closeErr := file.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
+}
+
+func validateDate(date string) error {
+	parsed, err := time.Parse(time.DateOnly, date)
+	if err != nil || parsed.Year() < 1 {
+		return errors.New("请选择有效的日期")
+	}
+	return nil
+}
+
+func findDiary(book Daybook, date string) Diary {
+	for _, diary := range book.Diaries {
+		if diary.Date == date {
+			return diary
+		}
+	}
+	return Diary{Date: date}
+}
+
+func setDiary(book *Daybook, diary Diary) {
+	index := slices.IndexFunc(book.Diaries, func(existing Diary) bool { return existing.Date == diary.Date })
+	if strings.TrimSpace(diary.Title) == "" && strings.TrimSpace(diary.Body) == "" {
+		if index >= 0 {
+			book.Diaries = slices.Delete(book.Diaries, index, index+1)
+		}
+		return
+	}
+	if index >= 0 {
+		book.Diaries[index] = diary
+	} else {
+		book.Diaries = append(book.Diaries, diary)
+	}
+}

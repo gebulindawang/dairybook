@@ -1,0 +1,67 @@
+package main
+
+import (
+	"embed"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+)
+
+//go:embed frontend
+var assets embed.FS
+
+func main() {
+	frontend, err := fs.Sub(assets, "frontend")
+	if err != nil {
+		log.Fatal(err)
+	}
+	dir := os.Getenv("DAYBOOK_DATA_DIR")
+	if dir == "" {
+		configDir, err := os.UserConfigDir()
+		if err != nil {
+			log.Fatal(err)
+		}
+		dir = filepath.Join(configDir, "GoblinDaybook")
+	}
+	service := openDaybook(filepath.Join(dir, "daybook.json"))
+	var window *application.WebviewWindow
+	var closing atomic.Bool
+	application.RegisterEvent[any]("daybook:close")
+	app := application.New(application.Options{
+		Name:        "哥布林日记",
+		Description: "本地随手记和日记",
+		Services:    []application.Service{application.NewService(service)},
+		Assets:      application.AssetOptions{Handler: application.BundledAssetFileServer(frontend)},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "app.goblin.daybook",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				if window != nil {
+					window.Show()
+					window.Focus()
+				}
+			},
+		},
+	})
+	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title: "哥布林日记", URL: "/", Width: 1200, Height: 780,
+		MinWidth: 890, MinHeight: 570, BackgroundColour: application.NewRGB(249, 248, 240),
+	})
+	service.closeWindow = func() {
+		closing.Store(true)
+		window.Close()
+	}
+	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		if service.frontendReady.Load() && !closing.Load() {
+			event.Cancel()
+			app.Event.Emit("daybook:close", nil)
+		}
+	})
+	if err := app.Run(); err != nil {
+		log.Fatal(err)
+	}
+}
