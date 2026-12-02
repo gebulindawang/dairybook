@@ -74,6 +74,104 @@ func TestUndoDoesNotDiscardLaterDiaryEdits(t *testing.T) {
 	}
 }
 
+func TestTrashAndRestoreOrganizedNotePreserveDiary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daybook.json")
+	service := openDaybook(path)
+	const date = "2026-12-01"
+	const text = "已经整理的随手记"
+	book, err := service.AddNote(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := book.Notes[0].ID
+	if _, err := service.MergeNotes(date, []string{id}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.TrashNote(id); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened := openDaybook(path)
+	book, err = reopened.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note := book.Notes[0]; note.TrashedAt == nil || note.DiaryDate != date || note.Text != text {
+		t.Fatalf("trash did not preserve the note and its diary link: %+v", note)
+	}
+	if diary := findDiary(book, date); diary.Body != text {
+		t.Fatalf("trash modified the diary: %+v", diary)
+	}
+
+	if _, err := reopened.RestoreNote(id); err != nil {
+		t.Fatal(err)
+	}
+	book, err = openDaybook(path).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note := book.Notes[0]; note.TrashedAt != nil || note.DiaryDate != date || note.Text != text {
+		t.Fatalf("restore did not return the note to its organized state: %+v", note)
+	}
+	if diary := findDiary(book, date); diary.Body != text {
+		t.Fatalf("restore modified the diary: %+v", diary)
+	}
+}
+
+func TestTrashedNoteCannotBeEditedOrMerged(t *testing.T) {
+	service := openDaybook(filepath.Join(t.TempDir(), "daybook.json"))
+	const date = "2026-12-01"
+	if _, err := service.AddNote("保留这条"); err != nil {
+		t.Fatal(err)
+	}
+	book, err := service.AddNote("移到回收站")
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, trashed := book.Notes[0].ID, book.Notes[1].ID
+	if _, err := service.TrashNote(trashed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.EditNote(trashed, "新的正文"); err == nil {
+		t.Fatal("editing a trashed note should fail")
+	}
+	if _, err := service.MergeNotes(date, []string{kept, trashed}); err == nil {
+		t.Fatal("merging a selection that contains a trashed note should fail")
+	}
+	book, err = service.RestoreNote(trashed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(book.Diaries) != 0 || book.Notes[0].DiaryDate != "" || book.Notes[1].DiaryDate != "" {
+		t.Fatalf("rejected merge modified stored data: %+v", book)
+	}
+	if note := book.Notes[1]; note.TrashedAt != nil || note.Text != "移到回收站" {
+		t.Fatalf("restore did not return the original pending note: %+v", note)
+	}
+}
+
+func TestUndoMergeKeepsTrashedNoteInTrash(t *testing.T) {
+	service := openDaybook(filepath.Join(t.TempDir(), "daybook.json"))
+	book, err := service.AddNote("可恢复的随手记")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := book.Notes[0].ID
+	if _, err := service.MergeNotes("2026-12-01", []string{id}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.TrashNote(id); err != nil {
+		t.Fatal(err)
+	}
+	book, err = service.UndoMerge()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note := book.Notes[0]; note.TrashedAt == nil || note.DiaryDate != "" {
+		t.Fatalf("undo should clear the link and retain the note in trash: %+v", note)
+	}
+}
+
 func TestFailedWriteDoesNotChangeInMemoryData(t *testing.T) {
 	blockedDir := filepath.Join(t.TempDir(), "blocked")
 	service := openDaybook(filepath.Join(blockedDir, "daybook.json"))

@@ -15,10 +15,11 @@ import (
 )
 
 type Note struct {
-	ID        string    `json:"id"`
-	Text      string    `json:"text"`
-	CreatedAt time.Time `json:"createdAt"`
-	DiaryDate string    `json:"diaryDate,omitempty"`
+	ID        string     `json:"id"`
+	Text      string     `json:"text"`
+	CreatedAt time.Time  `json:"createdAt"`
+	DiaryDate string     `json:"diaryDate,omitempty"`
+	TrashedAt *time.Time `json:"trashedAt,omitempty"`
 }
 
 type Diary struct {
@@ -99,7 +100,33 @@ func (s *DiaryService) EditNote(id, text string) (Daybook, error) {
 		if index < 0 {
 			return errors.New("找不到这条随手记")
 		}
+		if next.Notes[index].TrashedAt != nil {
+			return errors.New("请先恢复这条随手记，再编辑")
+		}
 		next.Notes[index].Text = text
+		return nil
+	})
+}
+
+func (s *DiaryService) TrashNote(id string) (Daybook, error) {
+	now := time.Now()
+	return s.setNoteTrashedAt(id, &now)
+}
+
+func (s *DiaryService) RestoreNote(id string) (Daybook, error) {
+	return s.setNoteTrashedAt(id, nil)
+}
+
+func (s *DiaryService) setNoteTrashedAt(id string, timestamp *time.Time) (Daybook, error) {
+	return s.change(func(next *Daybook) error {
+		index := slices.IndexFunc(next.Notes, func(note Note) bool { return note.ID == id })
+		if index < 0 {
+			return errors.New("找不到这条随手记")
+		}
+		note := &next.Notes[index]
+		if timestamp == nil || note.TrashedAt == nil {
+			note.TrashedAt = timestamp
+		}
 		return nil
 	})
 }
@@ -143,6 +170,9 @@ func (s *DiaryService) MergeNotes(date string, ids []string) (Daybook, error) {
 	for i, note := range next.Notes {
 		if !selected[note.ID] {
 			continue
+		}
+		if note.TrashedAt != nil {
+			return Daybook{}, errors.New("请先恢复回收站中的随手记，再加入日记")
 		}
 		if note.DiaryDate != "" {
 			return Daybook{}, errors.New("选中的随手记已经整理过")

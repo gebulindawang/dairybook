@@ -10,6 +10,8 @@ const body = $("diary-body");
 const noteInput = $("note-text");
 const mergeDialog = $("merge-dialog");
 const editDialog = $("edit-dialog");
+const searchDialog = $("search-dialog");
+const searchInput = $("search-input");
 const dateFormatter = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
 const weekdayFormatter = new Intl.DateTimeFormat("zh-CN", { weekday: "long" });
 const timeFormatter = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -20,10 +22,15 @@ let activeDate = dateKey(new Date());
 let visibleMonth = fromKey(activeDate);
 visibleMonth.setDate(1);
 let savedDiary = { title: "", body: "" };
-let selected = new Set();
-let showingArchived = false;
+const selected = new Set();
+const noteTabs = { pending: "pending-tab", archived: "archived-tab", trash: "trash-tab" };
+const notesPreference = "daybook.notes-open";
+const noteDraftKey = "daybook.note-draft";
+let noteView = "pending";
 let editingNote = "";
-let undoDate = "";
+let toastAction = null;
+let searchHits = [];
+let searchSelection = -1;
 let loaded = false;
 let busy = false;
 let closing = false;
@@ -46,8 +53,12 @@ function today() {
 }
 
 function yesterday() {
-  const date = new Date();
-  date.setDate(date.getDate() - 1);
+  return offsetDate(today(), -1);
+}
+
+function offsetDate(key, offset) {
+  const date = fromKey(key);
+  date.setDate(date.getDate() + offset);
   return dateKey(date);
 }
 
@@ -123,6 +134,7 @@ function renderDiary(date) {
   renderCharacterCount();
   renderCalendar();
   renderRecent();
+  renderNotes();
 }
 
 function renderCharacterCount() {
@@ -136,15 +148,33 @@ function noteTime(value) {
   return prefix + " " + timeFormatter.format(date);
 }
 
+function viewForNote(note) {
+  if (note.trashedAt) return "trash";
+  return note.diaryDate ? "archived" : "pending";
+}
+
+function noteButton(label, action, title = label) {
+  const button = el("button", "note-" + action, label);
+  button.type = "button";
+  button.dataset.noteAction = action;
+  button.title = title;
+  return button;
+}
+
 function renderNotes() {
-  $("pending-count").textContent = book.notes.filter((note) => !note.diaryDate).length;
-  $("pending-tab").setAttribute("aria-pressed", String(!showingArchived));
-  $("archived-tab").setAttribute("aria-pressed", String(showingArchived));
-  const notes = book.notes.filter((note) => Boolean(note.diaryDate) === showingArchived).reverse();
+  const list = $("note-list");
+  const previousScroll = list.dataset.view === noteView ? list.scrollTop : 0;
+  list.dataset.view = noteView;
+  $("pending-count").textContent = book.notes.filter((note) => viewForNote(note) === "pending").length;
+  for (const [name, id] of Object.entries(noteTabs)) {
+    $(id).setAttribute("aria-pressed", String(name === noteView));
+  }
+  const notes = book.notes.filter((note) => viewForNote(note) === noteView).reverse();
   const cards = notes.map((note) => {
     const card = el("article", "note-card");
+    card.dataset.noteId = note.id;
     const header = el("div", "note-header");
-    if (!showingArchived) {
+    if (noteView === "pending") {
       const checkbox = el("input", "note-checkbox");
       checkbox.type = "checkbox";
       checkbox.dataset.note = note.id;
@@ -152,30 +182,45 @@ function renderNotes() {
       checkbox.setAttribute("aria-label", "选择随手记 " + note.text.slice(0, 28));
       header.append(checkbox);
     }
-    header.append(el("time", "note-time", noteTime(note.createdAt)));
-    const edit = el("button", "note-edit", "编辑");
-    edit.type = "button";
-    edit.dataset.edit = note.id;
-    header.append(edit);
+    const recorded = el("time", "note-time", noteTime(note.createdAt));
+    recorded.dateTime = note.createdAt;
+    header.append(recorded);
     card.append(header, el("p", "note-content", note.text));
-    if (note.diaryDate) {
+    const actions = el("div", "note-actions");
+    if (noteView === "trash") {
+      actions.append(noteButton("恢复", "restore"));
+    } else {
+      if (noteView === "pending") {
+        const target = dateFormatter.format(fromKey(activeDate));
+        actions.append(noteButton("加入本篇", "attach", "加入 " + target + " 的日记"));
+      }
+      actions.append(noteButton("编辑", "edit"), noteButton("移到回收站", "trash"));
+    }
+    if (noteView === "archived") {
       const link = el("button", "archive-link", "查看 " + dateFormatter.format(fromKey(note.diaryDate)) + " 日记 ↗");
       link.type = "button";
       link.dataset.date = note.diaryDate;
-      card.append(link);
+      actions.prepend(link);
     }
+    card.append(actions);
     return card;
   });
   if (!cards.length) {
     const empty = el("div", "notes-empty");
+    const messages = {
+      pending: ["还没有待整理的随手记", "写下一句后，就可以把它加入打开的日记。"],
+      archived: ["还没有已整理的随手记", "加入日记的原记录会留在这里。"],
+      trash: ["回收站是空的", "移到这里的随手记可以恢复。"],
+    };
     empty.append(
       el("span", "empty-icon"),
-      el("strong", "", showingArchived ? "还没有已整理的随手记" : "还没有待整理的随手记"),
-      el("p", "", showingArchived ? "加入日记的原记录会留在这里。" : "先记下一句话，之后再挑选要写进日记的片段。"),
+      el("strong", "", messages[noteView][0]),
+      el("p", "", messages[noteView][1]),
     );
     cards.push(empty);
   }
-  $("note-list").replaceChildren(...cards);
+  list.replaceChildren(...cards);
+  list.scrollTop = previousScroll;
   updateControls();
 }
 
@@ -186,10 +231,16 @@ function updateControls() {
   noteInput.readOnly = unavailable;
   $("save-note").disabled = unavailable || !noteInput.value.trim();
   $("save-diary").disabled = unavailable;
-  $("open-merge").disabled = unavailable || selected.size === 0 || showingArchived;
-  $("selection-count").textContent = showingArchived
-    ? "已整理的原记录"
-    : selected.size ? "已选 " + selected.size + " 条" : "勾选要加入的随手记";
+  const canMerge = noteView === "pending" && selected.size > 0 && !unavailable;
+  $("open-merge").disabled = !canMerge;
+  $("choose-merge-date").disabled = !canMerge;
+  $("open-search").disabled = !loaded || closing;
+  $("quick-note").disabled = unavailable;
+  $("merge-target").textContent = "加入 " + dateFormatter.format(fromKey(activeDate));
+  $("selection-count").textContent = noteView === "pending"
+    ? (selected.size ? "已选 " + selected.size + " 条" : "勾选可批量加入")
+    : (noteView === "trash" ? "可恢复到原位置" : "已整理的原记录");
+  $("merge-controls").hidden = noteView !== "pending";
 }
 
 function enqueue(action) {
@@ -257,12 +308,14 @@ function openDate(date, restoreCalendarFocus = false) {
   });
 }
 
-function showToast(message, undo = false) {
+function showToast(message, action = null) {
   clearTimeout(toastTimer);
+  toastAction = action;
   $("toast-message").textContent = message;
   $("toast").hidden = false;
-  $("undo-merge").hidden = !undo;
-  if (!undo) toastTimer = setTimeout(hideToast, 6500);
+  $("undo-merge").hidden = action?.type !== "merge";
+  $("restore-toast").hidden = action?.type !== "trash";
+  if (!action) toastTimer = setTimeout(hideToast, 6500);
 }
 
 function showError(error) {
@@ -277,20 +330,231 @@ function showError(error) {
 }
 
 function hideToast() {
+  toastAction = null;
   $("toast").hidden = true;
 }
 
-function selectNoteTab(archived) {
-  showingArchived = archived;
-  selected.clear();
+function selectNoteTab(view) {
+  if (noteView !== view) selected.clear();
+  noteView = view;
   renderNotes();
+}
+
+function readLocal(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(key, value) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // The current session can still work when WebView storage is unavailable.
+  }
+}
+
+function setNotesOpen(open) {
+  $("notes-pane").hidden = !open;
+  $("toggle-notes").setAttribute("aria-expanded", String(open));
+  writeLocal(notesPreference, open ? "open" : "closed");
+}
+
+function focusQuickNote() {
+  if (busy || closing || !loaded) return;
+  setNotesOpen(true);
+  selectNoteTab("pending");
+  noteInput.focus();
+}
+
+function attachNotes(date, ids) {
+  return runAction(async () => {
+    updateBook(await call("MergeNotes", date, ids));
+    if (mergeDialog.open) mergeDialog.close();
+    for (const id of ids) selected.delete(id);
+    renderDiary(date);
+    body.scrollTop = body.scrollHeight;
+    showToast("已将 " + ids.length + " 条随手记加入 " + dateFormatter.format(fromKey(date)), { type: "merge", date });
+  });
+}
+
+function trashNote(id) {
+  return runAction(async () => {
+    updateBook(await call("TrashNote", id));
+    selected.delete(id);
+    renderNotes();
+    showToast("随手记已移到回收站", { type: "trash", id });
+  });
+}
+
+function restoreNote(id) {
+  return runAction(async () => {
+    updateBook(await call("RestoreNote", id));
+    renderNotes();
+    showToast("已恢复随手记");
+  });
+}
+
+function searchTerms() {
+  return searchInput.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function searchItems(terms) {
+  if (!terms.length) return [];
+  const draft = { date: activeDate, title: title.value, body: body.value };
+  const diaries = book.diaries.filter((diary) => diary.date !== activeDate);
+  if (draft.title.trim() || draft.body.trim()) diaries.push(draft);
+  const items = diaries.map((diary) => ({
+    type: "diary",
+    date: diary.date,
+    order: fromKey(diary.date).getTime(),
+    heading: diary.title.trim() || "无标题日记",
+    content: diary.body,
+  }));
+  for (const note of book.notes) {
+    const view = viewForNote(note);
+    if (view === "trash") continue;
+    const created = new Date(note.createdAt);
+    items.push({
+      type: "note",
+      id: note.id,
+      view,
+      date: dateKey(created),
+      order: created.getTime(),
+      heading: "随手记",
+      content: note.text,
+    });
+  }
+  return items.filter((item) => {
+    const date = fromKey(item.date);
+    const searchable = [item.heading, item.content, item.date, calendarDayLabel(date, false)].join(" ").toLocaleLowerCase();
+    return terms.every((term) => searchable.includes(term));
+  }).sort((a, b) => b.order - a.order);
+}
+
+function previewText(content, terms) {
+  const compact = content.trim().replace(/\s+/g, " ");
+  if (!compact) return "";
+  const lowered = compact.toLocaleLowerCase();
+  const positions = terms.map((term) => lowered.indexOf(term)).filter((index) => index >= 0);
+  const start = positions.length ? Math.max(0, Math.min(...positions) - 20) : 0;
+  const end = Math.min(compact.length, start + 88);
+  return (start ? "…" : "") + compact.slice(start, end) + (end < compact.length ? "…" : "");
+}
+
+function searchResultText(className, text, pattern) {
+  const node = el("span", className);
+  const parts = text.split(pattern);
+  for (const [index, part] of parts.entries()) {
+    node.append(index % 2 === 0 ? part : el("mark", "", part));
+  }
+  return node;
+}
+
+function renderSearch() {
+  const terms = searchTerms();
+  const matches = searchItems(terms);
+  searchHits = matches.slice(0, 50);
+  searchSelection = -1;
+  $("search-summary").textContent = !terms.length
+    ? "输入关键词后，可用方向键选择，按 Enter 打开"
+    : !matches.length ? "没有匹配的记录"
+      : matches.length > searchHits.length ? "显示 " + matches.length + " 条结果中的前 50 条" : "找到 " + matches.length + " 条记录";
+  const escapedTerms = terms.map((term) => term.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&"));
+  const pattern = new RegExp("(" + escapedTerms.join("|") + ")", "giu");
+  const rows = searchHits.map((item, index) => {
+    const button = el("button", "search-result");
+    const label = item.type === "diary" ? "日记" : (item.view === "archived" ? "已整理" : "待整理");
+    button.type = "button";
+    button.dataset.searchIndex = index;
+    button.append(
+      searchResultText("search-result-title", item.heading, pattern),
+      el("span", "search-result-meta", label + " · " + calendarDayLabel(fromKey(item.date), false)),
+    );
+    const preview = previewText(item.content, terms);
+    if (preview) button.append(searchResultText("search-result-preview", preview, pattern));
+    return button;
+  });
+  $("search-results").replaceChildren(...rows);
+}
+
+function openSearch() {
+  if (closing || !loaded) return;
+  if (!searchDialog.open) searchDialog.showModal();
+  renderSearch();
+  searchInput.focus();
+  searchInput.select();
+}
+
+function openSearchResult(index) {
+  const item = searchHits[index];
+  if (!item || busy || closing) return;
+  searchDialog.close();
+  runAction(() => {
+    if (item.type === "diary") {
+      renderDiary(item.date);
+      body.focus();
+      return;
+    }
+    setNotesOpen(true);
+    selectNoteTab(item.view);
+    const card = [...$("note-list").children].find((node) => node.dataset.noteId === item.id);
+    if (!card) return;
+    card.classList.add("note-highlight");
+    card.scrollIntoView({ block: "nearest" });
+    card.querySelector("button")?.focus({ preventScroll: true });
+    setTimeout(() => card.classList.remove("note-highlight"), 2500);
+  });
+}
+
+function moveSearchSelection(delta) {
+  if (!searchHits.length) return;
+  const rows = $("search-results").children;
+  rows[searchSelection]?.removeAttribute("aria-current");
+  searchSelection = searchSelection < 0 && delta < 0
+    ? rows.length - 1
+    : (searchSelection + delta + rows.length) % rows.length;
+  rows[searchSelection].setAttribute("aria-current", "true");
+  rows[searchSelection].scrollIntoView({ block: "nearest" });
 }
 
 title.addEventListener("input", scheduleSave);
 body.addEventListener("input", scheduleSave);
-noteInput.addEventListener("input", updateControls);
+noteInput.value = readLocal(noteDraftKey) ?? "";
+noteInput.addEventListener("input", () => {
+  writeLocal(noteDraftKey, noteInput.value);
+  updateControls();
+});
 $("save-diary").addEventListener("click", () => runAction(() => {}));
 $("today").addEventListener("click", () => openDate(today()));
+$("previous-day").addEventListener("click", () => openDate(offsetDate(activeDate, -1)));
+$("next-day").addEventListener("click", () => openDate(offsetDate(activeDate, 1)));
+$("quick-note").addEventListener("click", focusQuickNote);
+$("toggle-notes").addEventListener("click", () => setNotesOpen($("notes-pane").hidden));
+$("close-notes").addEventListener("click", () => {
+  setNotesOpen(false);
+  $("toggle-notes").focus();
+});
+$("open-search").addEventListener("click", openSearch);
+$("close-search").addEventListener("click", () => searchDialog.close());
+searchInput.addEventListener("input", renderSearch);
+searchInput.addEventListener("keydown", (event) => {
+  if (event.isComposing) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    moveSearchSelection(event.key === "ArrowDown" ? 1 : -1);
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    openSearchResult(Math.max(0, searchSelection));
+  }
+});
+$("search-results").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-search-index]");
+  if (button) openSearchResult(Number(button.dataset.searchIndex));
+});
 for (const [id, delta] of [["previous-month", -1], ["next-month", 1]]) {
   $(id).addEventListener("click", () => {
     visibleMonth.setMonth(visibleMonth.getMonth() + delta);
@@ -303,8 +567,9 @@ for (const id of ["calendar-days", "recent-diaries", "note-list"]) {
     if (button) openDate(button.dataset.date, id === "calendar-days");
   });
 }
-$("pending-tab").addEventListener("click", () => selectNoteTab(false));
-$("archived-tab").addEventListener("click", () => selectNoteTab(true));
+for (const [view, id] of Object.entries(noteTabs)) {
+  $(id).addEventListener("click", () => selectNoteTab(view));
+}
 $("note-list").addEventListener("change", (event) => {
   const checkbox = event.target.closest("input[data-note]");
   if (!checkbox) return;
@@ -313,9 +578,23 @@ $("note-list").addEventListener("change", (event) => {
   updateControls();
 });
 $("note-list").addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-edit]");
+  const button = event.target.closest("button[data-note-action]");
   if (!button || busy || closing || !loaded) return;
-  const note = book.notes.find(({ id }) => id === button.dataset.edit);
+  const id = button.closest("[data-note-id]").dataset.noteId;
+  const action = button.dataset.noteAction;
+  if (action === "attach") {
+    attachNotes(activeDate, [id]);
+    return;
+  }
+  if (action === "trash") {
+    trashNote(id);
+    return;
+  }
+  if (action === "restore") {
+    restoreNote(id);
+    return;
+  }
+  const note = book.notes.find((entry) => entry.id === id);
   if (!note) return;
   editingNote = note.id;
   $("edit-error").hidden = true;
@@ -329,8 +608,9 @@ $("note-form").addEventListener("submit", (event) => {
   runAction(async () => {
     updateBook(await call("AddNote", noteInput.value));
     noteInput.value = "";
-    showingArchived = false;
-    renderNotes();
+    writeLocal(noteDraftKey, "");
+    selectNoteTab("pending");
+    $("note-list").scrollTop = 0;
     noteInput.focus();
   });
 });
@@ -346,7 +626,8 @@ $("edit-form").addEventListener("submit", (event) => {
 });
 $("cancel-edit").addEventListener("click", () => editDialog.close());
 
-$("open-merge").addEventListener("click", () => {
+$("open-merge").addEventListener("click", () => attachNotes(activeDate, [...selected]));
+$("choose-merge-date").addEventListener("click", () => {
   $("merge-error").hidden = true;
   $("merge-description").textContent = selected.size + " 条随手记将按记录顺序追加到日记正文。";
   $("merge-date").value = activeDate;
@@ -358,34 +639,39 @@ $("cancel-merge").addEventListener("click", () => mergeDialog.close());
 $("merge-form").addEventListener("submit", (event) => {
   event.preventDefault();
   $("merge-error").hidden = true;
-  const date = $("merge-date").value;
-  const ids = [...selected];
+  attachNotes($("merge-date").value, [...selected]);
+});
+$("undo-merge").addEventListener("click", () => {
+  const action = toastAction;
+  if (action?.type !== "merge") return;
   runAction(async () => {
-    updateBook(await call("MergeNotes", date, ids));
-    mergeDialog.close();
-    selected.clear();
-    undoDate = date;
-    renderDiary(date);
-    renderNotes();
-    body.scrollTop = body.scrollHeight;
-    showToast("已加入 " + dateFormatter.format(fromKey(date)) + " 的日记", true);
+    updateBook(await call("UndoMerge"));
+    if (activeDate === action.date) renderDiary(activeDate);
+    else {
+      renderCalendar();
+      renderRecent();
+      renderNotes();
+    }
+    showToast("已撤销加入日记");
   });
 });
-$("undo-merge").addEventListener("click", () => runAction(async () => {
-  updateBook(await call("UndoMerge"));
-  if (activeDate === undoDate) renderDiary(activeDate);
-  else {
-    renderCalendar();
-    renderRecent();
-  }
-  undoDate = "";
-  renderNotes();
-  showToast("已撤销，原随手记已恢复到待整理");
-}));
+$("restore-toast").addEventListener("click", () => {
+  if (toastAction?.type === "trash") restoreNote(toastAction.id);
+});
 $("close-toast").addEventListener("click", hideToast);
 document.addEventListener("keydown", (event) => {
   if (!event.ctrlKey || event.isComposing || mergeDialog.open || editDialog.open) return;
-  if (event.key.toLowerCase() === "s") {
+  const key = event.key.toLowerCase();
+  if (key === "f") {
+    event.preventDefault();
+    openSearch();
+    return;
+  }
+  if (searchDialog.open) return;
+  if (key === "n") {
+    event.preventDefault();
+    focusQuickNote();
+  } else if (key === "s") {
     event.preventDefault();
     runAction(() => {});
   } else if (event.key === "Enter" && document.activeElement === noteInput) {
@@ -408,14 +694,13 @@ Events.On("daybook:close", async () => {
   }
 });
 
+setNotesOpen(readLocal(notesPreference) !== "closed");
 renderDiary(activeDate);
-renderNotes();
 try {
   updateBook(await call("Load"));
   loaded = true;
   title.disabled = body.disabled = noteInput.disabled = false;
   renderDiary(activeDate);
-  renderNotes();
   await call("FrontendReady");
 } catch (error) {
   $("save-state").textContent = "无法打开日记";

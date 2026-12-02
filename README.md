@@ -4,9 +4,11 @@
 
 ## 怎么用
 
-1. 在右侧写一条随手记，点击「记一条」或按 Ctrl+Enter。
-2. 勾选片段，点击「加入日记」，确认日期。文字会按记录顺序追加到日记正文，原随手记移到「已整理」。提示里的「撤销」可以收回本次加入，直到正文被继续修改。
-3. 用左侧日历打开任意一天。标题和正文会自动保存，也可以按 Ctrl+S。
+1. 按 Ctrl+N 或点「新建随手记」，光标会直接落在输入框。按 Ctrl+Enter 保存。未提交的随手记草稿会在当前 WebView 配置中保留，重新打开时可以接着写。
+2. 在随手记上点击「加入本篇」，就能追加到当前打开的日记。勾选多条可以按记录顺序批量加入，也可以选其他日期。原记录会进「已整理」，刚加入的内容可以从提示里撤销，直到正文被继续修改。
+3. 用日期旁的箭头或左侧日历翻日记。标题和正文会自动保存，也可以按 Ctrl+S。只想写日记时，可以收起右侧随手记。
+4. 按 Ctrl+F 搜索标题、正文和随手记。点击结果或用上下键再按 Enter，可以直接打开日记或定位随手记。
+5. 随手记可移到回收站，也可恢复到原来的待整理或已整理列表。从回收站操作随手记时，已经写进日记的文字会保留下来。
 
 记录默认存放在 `%APPDATA%\GoblinDaybook\daybook.json`。备份时可以先退出程序，再复制这个文件。若要用独立目录试跑，可以在启动前设置 `DAYBOOK_DATA_DIR`。
 
@@ -35,6 +37,6 @@ powershell -ExecutionPolicy Bypass -File .\build\windows\build.ps1
 <details>
 <summary>生成提示词</summary>
 
-+> Create a small editorial spot illustration for a thoughtful Chinese-language desktop diary app. A tiny moss-green goblin with generous pointed ears sits on a low forest log and writes in a cream notebook, with a few ferns and two muted apricot mushrooms. Tender, quiet expression and original character design. Printmaking-inspired gouache and colored pencil, subtle grain, hand-drawn edges, restrained forest green and warm golden tones. Compact composition with natural clean edges, isolated on a genuinely transparent background. Sized to read as a small sidebar illustration. No lettering, no words, no frame, no watermark.
+> Create a small editorial spot illustration for a thoughtful Chinese-language desktop diary app. A tiny moss-green goblin with generous pointed ears sits on a low forest log and writes in a cream notebook, with a few ferns and two muted apricot mushrooms. Tender, quiet expression and original character design. Printmaking-inspired gouache and colored pencil, subtle grain, hand-drawn edges, restrained forest green and warm golden tones. Compact composition with natural clean edges, isolated on a genuinely transparent background. Sized to read as a small sidebar illustration. No lettering, no words, no frame, no watermark.
 
 </details>
