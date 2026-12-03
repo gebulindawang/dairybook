@@ -1,4 +1,6 @@
 import { Call, Events } from "/wails/runtime.js";
+import { changeNoteTab, nodGoblin, pressButton, turnDiary, turnMonth } from "./diary-motion.js";
+import { animateMerge, animateNotes, cancelNoteMotion, captureNotes } from "./note-motion.js";
 
 const $ = (id) => document.getElementById(id);
 // Wails reflects the package name of services in the executable as "main".
@@ -119,6 +121,9 @@ function renderRecent() {
 }
 
 function renderDiary(date) {
+  const previousDate = activeDate;
+  const previousMonth = visibleMonth.getTime();
+  if (date !== previousDate) cancelNoteMotion();
   activeDate = date;
   const current = fromKey(date);
   visibleMonth = new Date(current);
@@ -135,6 +140,8 @@ function renderDiary(date) {
   renderCalendar();
   renderRecent();
   renderNotes();
+  if (loaded && date !== previousDate) turnDiary(date > previousDate);
+  if (loaded && visibleMonth.getTime() !== previousMonth) turnMonth(visibleMonth.getTime() > previousMonth);
 }
 
 function renderCharacterCount() {
@@ -335,9 +342,17 @@ function hideToast() {
 }
 
 function selectNoteTab(view) {
-  if (noteView !== view) selected.clear();
+  const previous = noteView;
+  if (previous !== view) {
+    selected.clear();
+    cancelNoteMotion();
+  }
   noteView = view;
   renderNotes();
+  if (previous !== view) {
+    const views = Object.keys(noteTabs);
+    changeNoteTab(views.indexOf(view) > views.indexOf(previous));
+  }
 }
 
 function readLocal(key) {
@@ -358,7 +373,11 @@ function writeLocal(key, value) {
 }
 
 function setNotesOpen(open) {
-  $("notes-pane").hidden = !open;
+  const pane = $("notes-pane");
+  const hidden = !open;
+  if (pane.hidden !== hidden) cancelNoteMotion();
+  pane.inert = hidden;
+  pane.hidden = hidden;
   $("toggle-notes").setAttribute("aria-expanded", String(open));
   writeLocal(notesPreference, open ? "open" : "closed");
 }
@@ -370,30 +389,42 @@ function focusQuickNote() {
   noteInput.focus();
 }
 
+async function applyNoteChange(method, ...args) {
+  const result = await call(method, ...args);
+  const before = captureNotes();
+  updateBook(result);
+  return before;
+}
+
 function attachNotes(date, ids) {
   return runAction(async () => {
-    updateBook(await call("MergeNotes", date, ids));
+    const before = await applyNoteChange("MergeNotes", date, ids);
     if (mergeDialog.open) mergeDialog.close();
     for (const id of ids) selected.delete(id);
     renderDiary(date);
     body.scrollTop = body.scrollHeight;
-    showToast("已将 " + ids.length + " 条随手记加入 " + dateFormatter.format(fromKey(date)), { type: "merge", date });
+    animateNotes(before, { kind: "merge", ids });
+    animateMerge(before, ids);
+    nodGoblin();
+    showToast("已将 " + ids.length + " 条随手记加入 " + dateFormatter.format(fromKey(date)), { type: "merge", date, ids });
   });
 }
 
 function trashNote(id) {
   return runAction(async () => {
-    updateBook(await call("TrashNote", id));
+    const before = await applyNoteChange("TrashNote", id);
     selected.delete(id);
     renderNotes();
+    animateNotes(before, { kind: "trash", ids: [id] });
     showToast("随手记已移到回收站", { type: "trash", id });
   });
 }
 
 function restoreNote(id) {
   return runAction(async () => {
-    updateBook(await call("RestoreNote", id));
+    const before = await applyNoteChange("RestoreNote", id);
     renderNotes();
+    animateNotes(before, { kind: "restore", ids: [id] });
     showToast("已恢复随手记");
   });
 }
@@ -543,7 +574,10 @@ $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
 searchInput.addEventListener("keydown", (event) => {
   if (event.isComposing) return;
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    searchDialog.close();
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     moveSearchSelection(event.key === "ArrowDown" ? 1 : -1);
   } else if (event.key === "Enter") {
@@ -559,6 +593,7 @@ for (const [id, delta] of [["previous-month", -1], ["next-month", 1]]) {
   $(id).addEventListener("click", () => {
     visibleMonth.setMonth(visibleMonth.getMonth() + delta);
     renderCalendar();
+    turnMonth(delta > 0);
   });
 }
 for (const id of ["calendar-days", "recent-diaries", "note-list"]) {
@@ -606,11 +641,12 @@ $("note-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (!noteInput.value.trim()) return;
   runAction(async () => {
-    updateBook(await call("AddNote", noteInput.value));
+    const before = await applyNoteChange("AddNote", noteInput.value);
     noteInput.value = "";
     writeLocal(noteDraftKey, "");
     selectNoteTab("pending");
     $("note-list").scrollTop = 0;
+    animateNotes(before, { kind: "add", ids: [book.notes.at(-1).id] });
     noteInput.focus();
   });
 });
@@ -618,9 +654,10 @@ $("edit-form").addEventListener("submit", (event) => {
   event.preventDefault();
   $("edit-error").hidden = true;
   runAction(async () => {
-    updateBook(await call("EditNote", editingNote, $("edit-text").value));
+    const before = await applyNoteChange("EditNote", editingNote, $("edit-text").value);
     editDialog.close();
     renderNotes();
+    animateNotes(before, { kind: "edit", ids: [editingNote] });
     showToast("已更新随手记");
   });
 });
@@ -645,13 +682,14 @@ $("undo-merge").addEventListener("click", () => {
   const action = toastAction;
   if (action?.type !== "merge") return;
   runAction(async () => {
-    updateBook(await call("UndoMerge"));
+    const before = await applyNoteChange("UndoMerge");
     if (activeDate === action.date) renderDiary(activeDate);
     else {
       renderCalendar();
       renderRecent();
       renderNotes();
     }
+    animateNotes(before, { kind: "undo", ids: action.ids });
     showToast("已撤销加入日记");
   });
 });
@@ -664,18 +702,22 @@ document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (key === "f") {
     event.preventDefault();
+    pressButton($("open-search"));
     openSearch();
     return;
   }
   if (searchDialog.open) return;
   if (key === "n") {
     event.preventDefault();
+    pressButton($("quick-note"));
     focusQuickNote();
   } else if (key === "s") {
     event.preventDefault();
+    pressButton($("save-diary"));
     runAction(() => {});
   } else if (event.key === "Enter" && document.activeElement === noteInput) {
     event.preventDefault();
+    pressButton($("save-note"));
     $("note-form").requestSubmit();
   }
 });
@@ -702,6 +744,7 @@ try {
   title.disabled = body.disabled = noteInput.disabled = false;
   renderDiary(activeDate);
   await call("FrontendReady");
+  document.querySelector(".shell").classList.add("motion-ready");
 } catch (error) {
   $("save-state").textContent = "无法打开日记";
   showError(error);

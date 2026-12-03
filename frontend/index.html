@@ -6,6 +6,8 @@
   <meta name="color-scheme" content="light">
   <title>哥布林日记</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/motion.css">
+  <link rel="stylesheet" href="/note-motion.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -67,6 +69,7 @@
             <input type="text" id="diary-title" class="diary-title" aria-label="日记标题" placeholder="写个标题" autocomplete="off" disabled>
             <textarea id="diary-body" class="diary-body" aria-label="日记正文" placeholder="今天想记下什么？" spellcheck="false" disabled></textarea>
             <div class="paper-footer"><span>正文会自动保存</span><span id="character-count">0 字</span></div>
+            <span class="page-fold" aria-hidden="true"></span>
           </div>
         </div>
       </div>
