@@ -46,6 +46,6 @@
 
 @media (hover: hover) and (pointer: fine) {
   .date-step:hover:not(:disabled) { border-color: #ffffffad; }
-  .note-card:hover { border-color: #cdd4ef; }
+  .note-card:hover { border-color: var(--accent-line); }
   .quick-note-button:hover:not(:disabled) { box-shadow: 0 5px 13px #414cca3b; }
 }

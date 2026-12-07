@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <title>哥布林日记</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/motion.css">
   <link rel="stylesheet" href="/note-motion.css">
@@ -13,7 +14,7 @@
 <body>
   <div class="shell" id="workspace">
     <header class="app-bar">
-      <button type="button" class="brand" id="open-data" aria-label="日记数据" aria-haspopup="dialog" title="日记数据" disabled>
+      <button type="button" class="brand" id="open-data" aria-label="日记设置" aria-haspopup="dialog" title="日记设置" disabled>
         <span class="brand-icon" aria-hidden="true"><i class="icon icon-book"></i></span>
         <span>哥布林日记</span>
         <span class="chevron down" aria-hidden="true"></span>
@@ -272,9 +273,17 @@
 
   <dialog id="data-dialog" class="data-dialog" aria-labelledby="data-heading">
     <div class="dialog-heading">
-      <h2 id="data-heading">日记数据</h2>
-      <button type="button" class="icon-button dismiss-button" id="close-data" aria-label="关闭日记数据"><span class="icon icon-close" aria-hidden="true"></span></button>
+      <h2 id="data-heading">日记设置</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-data" aria-label="关闭日记设置"><span class="icon icon-close" aria-hidden="true"></span></button>
     </div>
+    <section class="data-section" aria-labelledby="appearance-heading">
+      <h3 id="appearance-heading">外观</h3>
+      <div class="appearance-options" role="radiogroup" aria-labelledby="appearance-heading">
+        <label class="appearance-option"><input type="radio" name="appearance" value="system" checked>跟随系统</label>
+        <label class="appearance-option"><input type="radio" name="appearance" value="light">浅色</label>
+        <label class="appearance-option"><input type="radio" name="appearance" value="dark">深色</label>
+      </div>
+    </section>
     <section class="data-section" aria-labelledby="export-heading">
       <h3 id="export-heading">导出 Markdown</h3>
       <p>生成可以在其他编辑器打开的日记文件。</p>
