@@ -32,6 +32,32 @@ func TestDiaryFavoriteSurvivesEditsAndReopen(t *testing.T) {
 	}
 }
 
+func TestMoodOnlyDiaryPersistsAndCanBeCleared(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daybook.json")
+	service := openDaybook(path)
+	const date = "2026-12-08"
+	if _, err := service.SetDiaryMood(date, "arbitrary"); err == nil {
+		t.Fatal("accepted an invalid mood")
+	}
+	if _, err := service.SetDiaryMood(date, "calm"); err != nil {
+		t.Fatal(err)
+	}
+	service = openDaybook(path)
+	if diary, err := service.SaveDiary(date, "标题", "正文"); err != nil || diary.Mood != "calm" {
+		t.Fatalf("save lost mood: %+v, %v", diary, err)
+	}
+	if diary, err := service.SaveDiary(date, "", ""); err != nil || diary.Mood != "calm" {
+		t.Fatalf("clearing text also cleared mood: %+v, %v", diary, err)
+	}
+	if _, err := service.SetDiaryMood(date, ""); err != nil {
+		t.Fatal(err)
+	}
+	book, err := openDaybook(path).Load()
+	if err != nil || len(book.Diaries) != 0 {
+		t.Fatalf("cleared mood left an empty diary: %+v, %v", book, err)
+	}
+}
+
 func TestMergeNotesPersistsDiaryAndCanUndo(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "daybook.json")
 	service := openDaybook(path)

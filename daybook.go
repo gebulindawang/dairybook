@@ -27,6 +27,7 @@ type Diary struct {
 	Title    string `json:"title"`
 	Body     string `json:"body"`
 	Favorite bool   `json:"favorite,omitempty"`
+	Mood     string `json:"mood,omitempty"`
 }
 
 type Daybook struct {
@@ -138,7 +139,9 @@ func (s *DiaryService) SaveDiary(date, title, body string) (Diary, error) {
 	}
 	diary := Diary{Date: date, Title: title, Body: body}
 	_, err := s.change(func(next *Daybook) error {
-		diary.Favorite = findDiary(*next, date).Favorite && !diary.empty()
+		existing := findDiary(*next, date)
+		diary.Favorite = existing.Favorite && diary.hasText()
+		diary.Mood = existing.Mood
 		setDiary(next, diary)
 		return nil
 	})
@@ -152,10 +155,29 @@ func (s *DiaryService) SetDiaryFavorite(date string, favorite bool) (Diary, erro
 	var diary Diary
 	_, err := s.change(func(next *Daybook) error {
 		diary = findDiary(*next, date)
-		if diary.empty() {
+		if !diary.hasText() {
 			return errors.New("请先写下日记，再收藏")
 		}
 		diary.Favorite = favorite
+		setDiary(next, diary)
+		return nil
+	})
+	return diary, err
+}
+
+func (s *DiaryService) SetDiaryMood(date, mood string) (Diary, error) {
+	if err := validateDate(date); err != nil {
+		return Diary{}, err
+	}
+	switch mood {
+	case "", "bright", "calm", "okay", "low", "tense":
+	default:
+		return Diary{}, errors.New("请选择有效的心情")
+	}
+	var diary Diary
+	_, err := s.change(func(next *Daybook) error {
+		diary = findDiary(*next, date)
+		diary.Mood = mood
 		setDiary(next, diary)
 		return nil
 	})
@@ -306,17 +328,20 @@ func findDiary(book Daybook, date string) Diary {
 	return Diary{Date: date}
 }
 
-func (diary Diary) empty() bool {
-	return strings.TrimSpace(diary.Title) == "" && strings.TrimSpace(diary.Body) == ""
+func (diary Diary) hasText() bool {
+	return strings.TrimSpace(diary.Title) != "" || strings.TrimSpace(diary.Body) != ""
 }
 
 func setDiary(book *Daybook, diary Diary) {
 	index := slices.IndexFunc(book.Diaries, func(existing Diary) bool { return existing.Date == diary.Date })
-	if diary.empty() {
-		if index >= 0 {
-			book.Diaries = slices.Delete(book.Diaries, index, index+1)
+	if !diary.hasText() {
+		diary.Favorite = false
+		if diary.Mood == "" {
+			if index >= 0 {
+				book.Diaries = slices.Delete(book.Diaries, index, index+1)
+			}
+			return
 		}
-		return
 	}
 	if index >= 0 {
 		book.Diaries[index] = diary

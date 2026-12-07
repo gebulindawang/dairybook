@@ -189,7 +189,12 @@ kbd { font: inherit; }
 .day.current { color: #3542b6; box-shadow: inset 0 0 0 1px #c0c8f7; }
 .day[aria-pressed="true"] { color: #fff; background: var(--accent); box-shadow: none; }
 .day.has-diary::after { content: ""; position: absolute; bottom: 3px; left: calc(50% - 1.5px); border-radius: 50%; width: 3px; height: 3px; background: currentColor; }
-.day.has-diary:not([aria-pressed="true"])::after { background: var(--accent); }
+.day.has-diary:not([aria-pressed="true"])::after { background: var(--mood-color, var(--accent)); }
+[data-mood="bright"] { --mood-color: #ac6718; --mood-bg: #fcf0d8; }
+[data-mood="calm"] { --mood-color: #247665; --mood-bg: #e0f4ec; }
+[data-mood="okay"] { --mood-color: #586579; --mood-bg: #edf1f7; }
+[data-mood="low"] { --mood-color: #7150a1; --mood-bg: #f0eafa; }
+[data-mood="tense"] { --mood-color: #a83957; --mood-bg: #fce8ef; }
 .recent { padding: 19px 0 16px; }
 .recent-heading { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px 4px; }
 .recent h2 { font-size: 13px; }
@@ -329,6 +334,7 @@ kbd { font: inherit; }
 .diary-body::placeholder { color: #697289; }
 .paper-footer {
   display: flex;
+  flex-wrap: wrap;
   min-height: 32px;
   align-items: center;
   justify-content: space-between;
@@ -341,6 +347,9 @@ kbd { font: inherit; }
   font-variant-numeric: tabular-nums;
 }
 .paper-actions { display: flex; align-items: center; gap: 9px; }
+.mood-button { display: inline-flex; align-items: center; gap: 5px; color: var(--mood-color, var(--muted)); background: var(--mood-bg, transparent); font-size: 11px; }
+.mood-button:disabled { opacity: .55; }
+.mood-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mood-color, #7d8aa6); }
 .favorite-diary { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; }
 .favorite-diary:disabled { opacity: .5; background: transparent; }
 .favorite-diary[aria-pressed="true"] { color: #986319; background: #fbf1dc; }
@@ -523,6 +532,8 @@ dialog textarea::placeholder { color: #66718a; }
 .search-result mark { color: #25308f; background: #e1e6ff; border-radius: 3px; }
 .template-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .template-options [aria-pressed="true"] { background: var(--accent-soft); }
+.mood-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.mood-options .mood-option[aria-pressed="true"] { border-color: var(--mood-color); color: var(--mood-color); background: var(--mood-bg); }
 .template-preview {
   margin: 12px 0 0;
   padding: 14px;
@@ -606,6 +617,8 @@ dialog textarea::placeholder { color: #66718a; }
   .paper-footer { min-height: 38px; }
   .save-button { min-height: 36px; }
   .favorite-diary, .search-filters .text-button { min-height: 44px; }
+  .mood-button, .mood-option { min-height: 44px; }
+  .paper-actions { gap: 4px; }
   .paper-heading .text-button, .template-options .text-button { min-height: 44px; }
   .notes-sheet[open] {
     inset: auto 0 0;

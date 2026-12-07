@@ -17,6 +17,7 @@ const composeDialog = $("compose-dialog");
 const dateDialog = $("date-dialog");
 const editDialog = $("edit-dialog");
 const templatesDialog = $("templates-dialog");
+const moodDialog = $("mood-dialog");
 const searchDialog = $("search-dialog");
 const searchInput = $("search-input");
 const noteMenu = $("note-menu");
@@ -41,6 +42,9 @@ const writingTemplates = [
   { label: "复盘", prompts: ["今天做成了什么", "有哪些地方卡住了", "下一步想试什么"] },
   { label: "感恩", prompts: ["今天让我开心的小事", "想感谢的人", "送给自己的一句话"] },
 ];
+const moods = new Map([
+  ["bright", "开心"], ["calm", "平静"], ["okay", "一般"], ["low", "低落"], ["tense", "烦躁"],
+]);
 let notesOpen = readLocal(notesPreference) !== "closed";
 let mobileNotesOpen = false;
 let focusMode = false;
@@ -97,10 +101,14 @@ function diaryFor(date) {
   return book.diaries.find((diary) => diary.date === date) ?? { date, title: "", body: "" };
 }
 
+function hasDiary(diary) {
+  return Boolean(diary.title.trim() || diary.body.trim() || diary.mood);
+}
+
 function rememberDiary(diary) {
   if (diary.date === activeDate) savedDiary = diary;
   book.diaries = book.diaries.filter((entry) => entry.date !== diary.date);
-  if (diary.title.trim() || diary.body.trim()) book.diaries.push(diary);
+  if (hasDiary(diary)) book.diaries.push(diary);
 }
 
 function updateBook(data) {
@@ -123,7 +131,7 @@ function renderCalendarDays(grid, month, selectedDate, focusDate) {
   const last = new Date(month);
   last.setMonth(last.getMonth() + 1, 0);
   const cellCount = Math.ceil((leadingDays + last.getDate()) / 7) * 7;
-  const written = new Set(book.diaries.map((diary) => diary.date));
+  const recorded = new Map(book.diaries.map((diary) => [diary.date, diary]));
   const current = today();
   const days = [];
   for (let i = 0; i < cellCount; i++) {
@@ -134,8 +142,12 @@ function renderCalendarDays(grid, month, selectedDate, focusDate) {
     button.disabled = start.getFullYear() < 1 || start.getFullYear() > 9999;
     button.dataset.date = key;
     button.classList.toggle("outside", start.getMonth() !== month.getMonth());
-    button.classList.toggle("has-diary", written.has(key));
-    button.setAttribute("aria-label", calendarDayLabel(start, written.has(key)) + "，" + weekdayFormatter.format(start));
+    const diary = recorded.get(key);
+    const mood = moods.get(diary?.mood);
+    button.classList.toggle("has-diary", Boolean(diary));
+    if (mood) button.dataset.mood = diary.mood;
+    const description = calendarDayLabel(start, Boolean(diary)) + "，" + weekdayFormatter.format(start);
+    button.setAttribute("aria-label", mood ? description + "，心情" + mood : description);
     button.setAttribute("aria-pressed", String(key === selectedDate));
     if (key === current) {
       button.classList.add("current");
@@ -188,7 +200,8 @@ function renderRecent() {
     button.type = "button";
     button.dataset.date = diary.date;
     if (diary.date === activeDate) button.setAttribute("aria-current", "true");
-    const label = diary.title.trim() || diary.body.trim().split("\n")[0] || "无标题日记";
+    const mood = moods.get(diary.mood);
+    const label = diary.title.trim() || diary.body.trim().split("\n")[0] || (mood ? "心情 · " + mood : "无标题日记");
     button.append(el("span", "recent-title", label), el("span", "recent-date", dateFormatter.format(fromKey(diary.date))));
     if (diary.favorite) button.setAttribute("aria-label", label + "，已收藏，" + calendarDayLabel(fromKey(diary.date), false));
     return button;
@@ -220,8 +233,8 @@ function renderDiary(date) {
   $("today-tag").hidden = date !== today();
   if (toastAction?.type === "merge") $("view-toast").hidden = toastAction.date === date;
   body.placeholder = date === today() ? "今天想记下什么？" : "那天发生了什么？";
-  const hasDiary = savedDiary.title.trim() || savedDiary.body.trim();
-  setSaveState(hasDiary ? "saved" : "idle", loaded ? (hasDiary ? "已保存" : "自动保存") : "正在打开…");
+  const written = hasDiary(savedDiary);
+  setSaveState(written ? "saved" : "idle", loaded ? (written ? "已保存" : "自动保存") : "正在打开…");
   renderCharacterCount();
   renderCalendar();
   renderRecent();
@@ -357,6 +370,8 @@ function updateControls() {
   $("open-favorites").disabled = !loaded || closing;
   $("open-memories").disabled = !loaded || closing;
   $("open-templates").disabled = unavailable;
+  $("open-mood").disabled = unavailable;
+  updateMoodButton();
   updateFavoriteButton();
   $("quick-note").disabled = unavailable;
   $("pick-date").disabled = unavailable;
@@ -378,6 +393,14 @@ function updateFavoriteButton() {
   favorite.disabled = !loaded || busy || closing || !(title.value.trim() || body.value.trim());
   favorite.setAttribute("aria-pressed", String(Boolean(savedDiary.favorite)));
   favorite.title = savedDiary.favorite ? "取消收藏" : "收藏这篇日记";
+}
+
+function updateMoodButton() {
+  const button = $("open-mood");
+  const mood = moods.get(savedDiary.mood);
+  button.dataset.mood = mood ? savedDiary.mood : "";
+  button.setAttribute("aria-label", mood ? "心情，" + mood : "记录心情");
+  $("mood-label").textContent = mood || "心情";
 }
 
 function enqueue(action) {
@@ -487,7 +510,7 @@ function showToast(message, action = null, kind = "success") {
 
 function showError(error) {
   const message = error?.message || String(error);
-  const targets = [[dateDialog, "merge-error"], [editDialog, "edit-error"], [composeDialog, "compose-error"]];
+  const targets = [[dateDialog, "merge-error"], [editDialog, "edit-error"], [composeDialog, "compose-error"], [moodDialog, "mood-error"]];
   const openDialog = targets.find(([dialog]) => dialog.open);
   const target = openDialog ? $(openDialog[1]) : null;
   if (!target) {
@@ -702,14 +725,15 @@ function searchItems(terms) {
   if (!terms.length && searchScope === "all") return [];
   const draft = { ...savedDiary, date: activeDate, title: title.value, body: body.value };
   const diaries = memories ? pastDiaries() : book.diaries.filter((diary) => diary.date !== activeDate);
-  if (!memories && (draft.title.trim() || draft.body.trim())) diaries.push(draft);
+  if (!memories && hasDiary(draft)) diaries.push(draft);
   const items = diaries.filter((diary) => !favorites || diary.favorite).map((diary) => ({
     type: "diary",
     date: diary.date,
     order: fromKey(diary.date).getTime(),
-    heading: diary.title.trim() || "无标题日记",
+    heading: diary.title.trim() || (diary.body.trim() ? "无标题日记" : "心情记录"),
     content: diary.body,
     favorite: diary.favorite,
+    mood: moods.get(diary.mood),
   }));
   for (const note of searchScope === "all" ? book.notes : []) {
     const view = viewForNote(note);
@@ -727,7 +751,7 @@ function searchItems(terms) {
   }
   return items.filter((item) => {
     const date = fromKey(item.date);
-    const searchable = [item.heading, item.content, item.date, calendarDayLabel(date, false)].join(" ").toLocaleLowerCase();
+    const searchable = [item.heading, item.content, item.date, calendarDayLabel(date, false), item.mood].join(" ").toLocaleLowerCase();
     return terms.every((term) => searchable.includes(term));
   }).sort((a, b) => b.order - a.order);
 }
@@ -769,7 +793,7 @@ function renderSearch() {
   const pattern = terms.length ? new RegExp("(" + escapedTerms.join("|") + ")", "giu") : null;
   const rows = searchHits.map((item, index) => {
     const button = el("button", "search-result");
-    const label = item.type === "diary" ? (item.favorite ? "已收藏" : "日记") : (item.view === "archived" ? "已整理" : "待整理");
+    const label = item.type === "diary" ? (item.favorite ? "已收藏" : item.mood || "日记") : (item.view === "archived" ? "已整理" : "待整理");
     button.type = "button";
     button.dataset.searchIndex = index;
     button.append(
@@ -904,6 +928,39 @@ $("open-templates").addEventListener("click", () => {
 });
 $("close-templates").addEventListener("click", () => templatesDialog.close());
 $("insert-template").addEventListener("click", insertTemplate);
+function saveMood(mood) {
+  if (mood === (savedDiary.mood || "")) {
+    moodDialog.close();
+    return;
+  }
+  $("mood-error").hidden = true;
+  runAction(async () => {
+    rememberDiary(await call("SetDiaryMood", activeDate, mood));
+    renderCalendar();
+    renderRecent();
+    setSaveState(hasDiary(savedDiary) ? "saved" : "idle", hasDiary(savedDiary) ? "已保存" : "自动保存");
+    confirmSave();
+    moodDialog.close();
+  });
+}
+for (const [mood, name] of moods) {
+  const option = el("button", "button secondary mood-option");
+  option.type = "button";
+  option.dataset.mood = mood;
+  option.append(el("span", "mood-dot"), name);
+  option.addEventListener("click", () => saveMood(mood));
+  $("mood-options").append(option);
+}
+$("open-mood").addEventListener("click", () => {
+  for (const button of $("mood-options").children) {
+    button.setAttribute("aria-pressed", String(button.dataset.mood === savedDiary.mood));
+  }
+  $("clear-mood").disabled = !savedDiary.mood;
+  $("mood-error").hidden = true;
+  moodDialog.showModal();
+});
+$("close-mood").addEventListener("click", () => moodDialog.close());
+$("clear-mood").addEventListener("click", () => saveMood(""));
 $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
 searchInput.addEventListener("keydown", (event) => {
@@ -1107,7 +1164,7 @@ $("view-toast").addEventListener("click", () => {
 });
 $("close-toast").addEventListener("click", hideToast);
 document.addEventListener("keydown", (event) => {
-  if (event.isComposing || dateDialog.open || editDialog.open || searchDialog.open || templatesDialog.open) return;
+  if (event.isComposing || dateDialog.open || editDialog.open || searchDialog.open || templatesDialog.open || moodDialog.open) return;
   if (composeDialog.open) {
     if (event.ctrlKey && event.key === "Enter" && !$("save-note").disabled) {
       event.preventDefault();
