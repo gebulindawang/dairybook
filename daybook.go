@@ -23,9 +23,10 @@ type Note struct {
 }
 
 type Diary struct {
-	Date  string `json:"date"`
-	Title string `json:"title"`
-	Body  string `json:"body"`
+	Date     string `json:"date"`
+	Title    string `json:"title"`
+	Body     string `json:"body"`
+	Favorite bool   `json:"favorite,omitempty"`
 }
 
 type Daybook struct {
@@ -137,6 +138,24 @@ func (s *DiaryService) SaveDiary(date, title, body string) (Diary, error) {
 	}
 	diary := Diary{Date: date, Title: title, Body: body}
 	_, err := s.change(func(next *Daybook) error {
+		diary.Favorite = findDiary(*next, date).Favorite && !diary.empty()
+		setDiary(next, diary)
+		return nil
+	})
+	return diary, err
+}
+
+func (s *DiaryService) SetDiaryFavorite(date string, favorite bool) (Diary, error) {
+	if err := validateDate(date); err != nil {
+		return Diary{}, err
+	}
+	var diary Diary
+	_, err := s.change(func(next *Daybook) error {
+		diary = findDiary(*next, date)
+		if diary.empty() {
+			return errors.New("请先写下日记，再收藏")
+		}
+		diary.Favorite = favorite
 		setDiary(next, diary)
 		return nil
 	})
@@ -287,9 +306,13 @@ func findDiary(book Daybook, date string) Diary {
 	return Diary{Date: date}
 }
 
+func (diary Diary) empty() bool {
+	return strings.TrimSpace(diary.Title) == "" && strings.TrimSpace(diary.Body) == ""
+}
+
 func setDiary(book *Daybook, diary Diary) {
 	index := slices.IndexFunc(book.Diaries, func(existing Diary) bool { return existing.Date == diary.Date })
-	if strings.TrimSpace(diary.Title) == "" && strings.TrimSpace(diary.Body) == "" {
+	if diary.empty() {
 		if index >= 0 {
 			book.Diaries = slices.Delete(book.Diaries, index, index+1)
 		}

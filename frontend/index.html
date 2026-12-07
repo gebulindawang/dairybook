@@ -49,7 +49,10 @@
       </section>
 
       <section class="recent" aria-labelledby="recent-heading">
-        <h2 id="recent-heading">最近日记</h2>
+        <div class="recent-heading">
+          <h2 id="recent-heading">最近日记</h2>
+          <button type="button" id="open-favorites" class="text-button" aria-haspopup="dialog" disabled>收藏</button>
+        </div>
         <div id="recent-diaries" class="recent-diaries"></div>
       </section>
       <div class="sidebar-footer"><span class="icon icon-lock" aria-hidden="true"></span> 仅保存在本机</div>
@@ -80,7 +83,10 @@
               <button type="button" id="save-diary" class="save-button" aria-label="立即保存日记" aria-keyshortcuts="Control+S" title="立即保存 (Ctrl+S)" disabled>
                 <span class="save-indicator" aria-hidden="true"></span><span id="save-state" class="save-state" role="status">正在打开…</span>
               </button>
-              <span id="character-count">0 字</span>
+              <div class="paper-actions">
+                <button type="button" class="text-button favorite-diary" id="favorite-diary" aria-pressed="false" disabled><span class="favorite-star" aria-hidden="true"></span>收藏</button>
+                <span id="character-count">0 字</span>
+              </div>
             </div>
           </section>
         </div>
@@ -144,6 +150,10 @@
         <input type="search" id="search-input" aria-label="搜索日记和随手记" placeholder="搜索标题、正文或随手记" autocomplete="off" spellcheck="false" autofocus>
       </div>
       <button type="button" class="icon-button dismiss-button" id="close-search" aria-label="关闭搜索" title="关闭搜索 (Esc)"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <div class="search-filters" role="group" aria-label="搜索范围">
+      <button type="button" class="text-button" id="search-all" aria-pressed="true">全部</button>
+      <button type="button" class="text-button" id="search-favorites" aria-pressed="false">收藏</button>
     </div>
     <div id="search-results" class="search-results" aria-label="搜索结果"></div>
     <div id="search-summary" class="search-summary" role="status" aria-live="polite"></div>

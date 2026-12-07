@@ -191,7 +191,8 @@ kbd { font: inherit; }
 .day.has-diary::after { content: ""; position: absolute; bottom: 3px; left: calc(50% - 1.5px); border-radius: 50%; width: 3px; height: 3px; background: currentColor; }
 .day.has-diary:not([aria-pressed="true"])::after { background: var(--accent); }
 .recent { padding: 19px 0 16px; }
-.recent h2 { margin: 0 4px 9px; font-size: 13px; }
+.recent-heading { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px 4px; }
+.recent h2 { font-size: 13px; }
 .recent-empty { padding: 3px 4px; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .recent-item {
   display: flex;
@@ -331,6 +332,13 @@ kbd { font: inherit; }
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+.paper-actions { display: flex; align-items: center; gap: 9px; }
+.favorite-diary { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; }
+.favorite-diary:disabled { opacity: .5; background: transparent; }
+.favorite-diary[aria-pressed="true"] { color: #986319; background: #fbf1dc; }
+.favorite-star { font-size: 15px; line-height: 1; }
+.favorite-star::before { content: "☆"; }
+[aria-pressed="true"] > .favorite-star::before { content: "★"; }
 .save-button { display: flex; align-items: center; gap: 7px; padding: 6px 5px; margin-left: -5px; border: 0; border-radius: 6px; color: inherit; background: transparent; }
 .save-button:hover:not(:disabled) { background: var(--subtle); }
 .save-indicator, .toast-icon { display: grid; flex: none; place-items: center; width: 14px; height: 14px; border-radius: 50%; }
@@ -495,6 +503,8 @@ dialog textarea::placeholder { color: #66718a; }
 .search-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 5px; color: var(--muted); }
 .search-field:focus-within { color: var(--accent); }
 .search-field input { width: 100%; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: #20273e; font-size: 15px; }
+.search-filters { display: flex; gap: 5px; padding: 0 16px 8px; }
+.search-filters [aria-pressed="true"] { color: #393fa6; background: var(--accent-soft); }
 .search-results { max-height: min(55vh, 430px); overflow: auto; padding: 0 8px; scrollbar-width: thin; }
 .search-summary { padding: 9px 16px; border-top: 1px solid var(--line); background: #fafbfe; color: var(--muted); font-size: 11px; }
 .search-result { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 9px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
@@ -572,6 +582,7 @@ dialog textarea::placeholder { color: #66718a; }
   .diary-body { margin-top: 10px; font-size: 16px; field-sizing: content; }
   .paper-footer { min-height: 38px; }
   .save-button { min-height: 36px; }
+  .favorite-diary, .search-filters .text-button { min-height: 44px; }
   .notes-sheet[open] {
     inset: auto 0 0;
     width: 100%;

@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+func TestDiaryFavoriteSurvivesEditsAndReopen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daybook.json")
+	service := openDaybook(path)
+	const date = "2026-12-08"
+	if _, err := service.SetDiaryFavorite(date, true); err == nil {
+		t.Fatal("favorited an empty date")
+	}
+	if _, err := service.SaveDiary(date, "标题", "正文"); err != nil {
+		t.Fatal(err)
+	}
+	if diary, err := service.SetDiaryFavorite(date, true); err != nil || !diary.Favorite {
+		t.Fatalf("favorite failed: %+v, %v", diary, err)
+	}
+	if diary, err := service.SaveDiary(date, "新标题", "新正文"); err != nil || !diary.Favorite {
+		t.Fatalf("edit lost favorite: %+v, %v", diary, err)
+	}
+	service = openDaybook(path)
+	book, err := service.Load()
+	if err != nil || !findDiary(book, date).Favorite {
+		t.Fatalf("favorite did not survive reopen: %+v, %v", book, err)
+	}
+	if diary, err := service.SetDiaryFavorite(date, false); err != nil || diary.Favorite || diary.Title != "新标题" {
+		t.Fatalf("unfavorite changed diary content: %+v, %v", diary, err)
+	}
+}
+
 func TestMergeNotesPersistsDiaryAndCanUndo(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "daybook.json")
 	service := openDaybook(path)
