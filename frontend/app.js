@@ -1,4 +1,5 @@
 import { Call, Events } from "/wails/runtime.js";
+import { createCommandPalette } from "./command-palette.js";
 import {
   changeNoteTab, confirmSave, markCalendarDay, openWorkspace, pressButton, revealPane,
   revealToast, setUpCover, turnDiary, turnMonth,
@@ -397,6 +398,7 @@ function updateControls() {
   $("batch-mode").disabled = unavailable;
   $("select-all-notes").disabled = unavailable;
   $("open-search").disabled = !loaded || closing;
+  $("open-commands").disabled = unavailable;
   $("open-favorites").disabled = !loaded || closing;
   $("open-memories").disabled = !loaded || closing;
   $("open-templates").disabled = unavailable;
@@ -1105,6 +1107,7 @@ function openSearchResult(index) {
       body.focus();
       return;
     }
+    if (focusMode && !mobileLayout.matches) setFocusMode(false);
     setNotesOpen(true);
     selectNoteTab(item.view);
     const card = [...$("note-list").children].find((node) => node.dataset.noteId === item.id);
@@ -1539,6 +1542,30 @@ $("view-toast").addEventListener("click", () => {
   openDate(toastAction.date);
 });
 $("close-toast").addEventListener("click", hideToast);
+const commandPalette = createCommandPalette([
+  { name: "新建随手记", shortcut: "Ctrl+N", keywords: "便签 quick note", run: openComposer },
+  { name: "回到今天", keywords: "日期 today", run: () => openDate(today()) },
+  { name: "选择日记日期", keywords: "日历 date calendar", run: openDatePicker },
+  { name: "搜索日记和随手记", shortcut: "Ctrl+F", keywords: "查找 search", run: () => openSearch() },
+  { name: "打开月度回顾", keywords: "月份 统计 month", run: () => openReview(monthStart(activeDate)) },
+  { name: "打开收藏", keywords: "星标 favorites", run: () => openSearch("favorites") },
+  { name: "打开往年此日", keywords: "回忆 历史 memories", run: () => openSearch("memories") },
+  { name: "阅读当前日记", keywords: "浏览 read", available: () => !$("open-reader").disabled, run: openReader },
+  { name: "打开写作模板", keywords: "提纲 template", run: () => $("open-templates").click() },
+  { name: "打开日记设置", keywords: "外观 主题 备份 导出 settings", run: () => $("open-data").click() },
+  { name: "切换专注模式", shortcut: "Ctrl+Shift+F", keywords: "写作 focus", available: () => !mobileLayout.matches, run: () => setFocusMode(!focusMode) },
+  { name: "立即保存", shortcut: "Ctrl+S", keywords: "存档 save", run: () => runAction(() => {}) },
+]);
+function openCommands() {
+  if (busy || closing || !loaded) return;
+  if (mobileNotesOpen) setNotesOpen(false);
+  commandPalette();
+}
+$("open-commands").addEventListener("click", openCommands);
+$("settings-commands").addEventListener("click", () => {
+  dataDialog.close();
+  openCommands();
+});
 document.addEventListener("keydown", (event) => {
   if (event.isComposing || document.querySelector("dialog[open]:not(#notes-sheet, #compose-dialog)")) return;
   if (composeDialog.open) {
@@ -1557,7 +1584,10 @@ document.addEventListener("keydown", (event) => {
   }
   if (!event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
-  if (key === "f" && event.shiftKey && !mobileLayout.matches) {
+  if (key === "k" && !event.shiftKey) {
+    event.preventDefault();
+    openCommands();
+  } else if (key === "f" && event.shiftKey && !mobileLayout.matches) {
     event.preventDefault();
     setFocusMode(!focusMode);
     if (!focusMode) $("focus-mode").focus();

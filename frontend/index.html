@@ -23,6 +23,7 @@
         <span class="icon icon-search" aria-hidden="true"></span><span>搜索日记和随手记</span><kbd>Ctrl F</kbd>
       </button>
       <div class="app-actions">
+        <button type="button" class="button toolbar-button command-trigger" id="open-commands" aria-haspopup="dialog" aria-keyshortcuts="Control+K" title="快捷操作 (Ctrl+K)" disabled>快捷操作</button>
         <button type="button" class="button toolbar-button" id="focus-mode" aria-label="专注模式" aria-pressed="false" aria-keyshortcuts="Control+Shift+F" title="专注模式 (Ctrl+Shift+F)">
           <span class="icon icon-focus" aria-hidden="true"></span><span id="focus-label">专注</span>
         </button>
@@ -173,6 +174,18 @@
     </div>
     <div id="search-results" class="search-results" aria-label="搜索结果"></div>
     <div id="search-summary" class="search-summary" role="status" aria-live="polite"></div>
+  </dialog>
+
+  <dialog id="commands-dialog" class="search-dialog" aria-label="快捷操作">
+    <div class="search-header">
+      <div class="search-field">
+        <span class="icon icon-search" aria-hidden="true"></span>
+        <input type="search" id="command-input" role="combobox" aria-label="搜索快捷操作" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list" placeholder="搜索快捷操作" autocomplete="off" spellcheck="false" autofocus>
+      </div>
+      <button type="button" class="icon-button dismiss-button" id="close-commands" aria-label="关闭快捷操作"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <div id="command-list" class="search-results command-list" role="listbox" aria-label="可用操作"></div>
+    <div id="command-summary" class="search-summary" role="status"></div>
   </dialog>
 
   <dialog id="date-dialog" class="date-dialog" aria-labelledby="date-heading">
@@ -329,6 +342,9 @@
         </div>
       </div>
     </section>
+    <div class="data-actions data-commands">
+      <button type="button" class="button secondary" id="settings-commands" aria-haspopup="dialog">快捷操作</button>
+    </div>
     <p id="data-error" class="dialog-error" role="alert" hidden></p>
   </dialog>
 
