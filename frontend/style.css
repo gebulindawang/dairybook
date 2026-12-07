@@ -478,6 +478,7 @@ kbd { font: inherit; }
 .note-list-toolbar, .merge-summary { display: flex; align-items: center; justify-content: space-between; gap: 3px; font-size: 11px; color: var(--muted); }
 .note-list-toolbar { margin: 9px 13px 0; padding-left: 3px; }
 .note-list-toolbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-list-toolbar [aria-pressed="true"] { background: var(--accent-soft); }
 #batch-mode { margin-left: auto; }
 .note-list {
   flex: 1;
@@ -711,6 +712,7 @@ dialog textarea::placeholder { color: var(--muted); }
 .reader-copy p { margin-top: 17px; color: var(--paper-ink); font-size: var(--reader-size); line-height: 1.95; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reader-copy .tag-chip { display: inline-flex; align-items: center; min-height: 0; }
 .reader-copy .reader-mood { background: var(--mood-bg); color: var(--mood-color); }
+.reader-sources { margin-top: 8px; background: var(--accent-soft); }
 .history-dialog { width: min(560px, calc(100% - 24px)); }
 .history-versions { display: grid; gap: 4px; max-height: 135px; margin: 9px 0; overflow: auto; scrollbar-width: thin; }
 .history-versions .search-result { align-items: center; min-height: 34px; }
@@ -813,6 +815,7 @@ dialog textarea::placeholder { color: var(--muted); }
   .tag-form input { font-size: 16px; }
   .mood-button, .mood-option { min-height: 44px; }
   .read-diary, .reader-toolbar .button { min-height: 44px; }
+  .reader-sources { min-height: 44px; }
   .history-versions .search-result { min-height: 44px; }
   .timer-badge, .timer-options .button { min-height: 44px; }
   .data-actions .button { min-height: 44px; }

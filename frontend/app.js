@@ -62,6 +62,7 @@ let notesOpen = readLocal(notesPreference) !== "closed";
 let mobileNotesOpen = false;
 let focusMode = false;
 let noteView = "pending";
+let notesCurrentOnly = false;
 let batchMode = false;
 let visibleNoteCount = 0;
 let pickerMonth;
@@ -257,7 +258,10 @@ function pastDiaries() {
 function renderDiary(date) {
   const previousDate = activeDate;
   const previousMonth = visibleMonth.getTime();
-  if (date !== previousDate) cancelNoteMotion();
+  if (date !== previousDate) {
+    cancelNoteMotion();
+    if (noteView === "archived" && notesCurrentOnly) $("note-list").scrollTop = 0;
+  }
   activeDate = date;
   const current = fromKey(date);
   visibleMonth = monthStart(date);
@@ -326,7 +330,9 @@ function renderNotes() {
     $(id).setAttribute("aria-pressed", String(name === noteView));
   }
   const terms = noteFilterTerms();
-  const notes = book.notes.filter((note) => viewForNote(note) === noteView && noteMatches(note.text, terms)).reverse();
+  const homeDate = noteView === "archived" && notesCurrentOnly ? activeDate : "";
+  const notes = book.notes.filter((note) => viewForNote(note) === noteView &&
+    (!homeDate || note.diaryDate === homeDate) && noteMatches(note.text, terms)).reverse();
   visibleNoteCount = notes.length;
   $("note-filter-summary").textContent = terms.length ? notes.length + " 条" : "";
   if (batchMode) {
@@ -390,7 +396,8 @@ function renderNotes() {
     const icon = el("span", "empty-icon");
     icon.setAttribute("aria-hidden", "true");
     icon.append(el("span", "icon icon-book"));
-    empty.append(icon, el("strong", "", terms.length ? "没有匹配的随手记" : messages[noteView]));
+    const message = terms.length ? "没有匹配的随手记" : (homeDate ? "本篇没有随手记素材" : messages[noteView]);
+    empty.append(icon, el("strong", "", message));
     if (noteView === "pending" && !terms.length) {
       const compose = noteButton("写一条", "compose");
       compose.classList.add("button", "secondary");
@@ -467,7 +474,10 @@ function updateControls() {
   $("confirm-date").disabled = unavailable || !pickerDate;
   $("notes-target").textContent = "加入本篇 · " + dateFormatter.format(fromKey(activeDate));
   $("notes-target").hidden = noteView !== "pending";
-  $("note-list-toolbar").hidden = visibleNoteCount === 0;
+  $("notes-current-only").hidden = noteView !== "archived";
+  $("notes-current-only").setAttribute("aria-pressed", String(notesCurrentOnly));
+  $("note-list-toolbar").hidden = visibleNoteCount === 0 && noteView !== "archived";
+  $("batch-mode").hidden = visibleNoteCount === 0;
   $("batch-mode").textContent = editingBatch ? "取消多选" : "多选";
   $("batch-mode").setAttribute("aria-pressed", String(editingBatch));
   $("merge-controls").hidden = !editingBatch;
@@ -678,6 +688,9 @@ function renderReader() {
   }
   $("reader-meta").hidden = !tags.length;
   $("reader-meta").replaceChildren(...tags);
+  const sources = book.notes.filter((note) => note.diaryDate === diary.date && viewForNote(note) === "archived").length;
+  $("reader-sources").hidden = !sources;
+  $("reader-sources").textContent = "查看 " + sources + " 条随手记素材";
   $("reader-previous").disabled = readerIndex === 0;
   $("reader-next").disabled = readerIndex === readerEntries.length - 1;
   $("reader-page").scrollTop = 0;
@@ -1283,6 +1296,9 @@ function openSearchResult(index) {
     if (focusMode && !mobileLayout.matches) setFocusMode(false);
     setNotesOpen(true);
     if (!noteMatches(item.content, noteFilterTerms())) noteQuery.value = "";
+    if (notesCurrentOnly && item.view === "archived" && book.notes.find((note) => note.id === item.id)?.diaryDate !== activeDate) {
+      notesCurrentOnly = false;
+    }
     selectNoteTab(item.view);
     const card = [...$("note-list").children].find((node) => node.dataset.noteId === item.id);
     if (!card) return;
@@ -1502,6 +1518,19 @@ $("open-reader").addEventListener("click", openReader);
 $("close-reader").addEventListener("click", () => readerDialog.close());
 $("reader-previous").addEventListener("click", () => moveReader(-1));
 $("reader-next").addEventListener("click", () => moveReader(1));
+$("reader-sources").addEventListener("click", () => {
+  const date = readerEntries[readerIndex].date;
+  readerDialog.close();
+  runAction(() => {
+    if (date !== activeDate) renderDiary(date);
+    if (focusMode && !mobileLayout.matches) setFocusMode(false);
+    notesCurrentOnly = true;
+    noteQuery.value = "";
+    setNotesOpen(true);
+    selectNoteTab("archived");
+    $("notes-current-only").focus();
+  });
+});
 $("reader-edit").addEventListener("click", () => {
   const date = readerEntries[readerIndex].date;
   readerDialog.close();
@@ -1592,6 +1621,11 @@ for (const [view, id] of Object.entries(noteTabs)) {
 $("batch-mode").addEventListener("click", () => {
   batchMode = !batchMode;
   selected.clear();
+  renderNotes();
+});
+$("notes-current-only").addEventListener("click", () => {
+  notesCurrentOnly = !notesCurrentOnly;
+  $("note-list").scrollTop = 0;
   renderNotes();
 });
 $("select-all-notes").addEventListener("click", () => {
