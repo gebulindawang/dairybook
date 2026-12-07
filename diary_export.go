@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // ExportMarkdown exports one diary, or all diaries when date is empty.
@@ -31,20 +32,51 @@ func (s *DiaryService) ExportMarkdown(date string) (bool, error) {
 	if len(diaries) == 0 {
 		return false, errors.New("还没有可以导出的日记")
 	}
+	return s.saveExport(name, "md", func(path string) error {
+		return writeAtomically(path, func(file *os.File) error {
+			_, err := file.WriteString(markdownDiaries(diaries))
+			return err
+		})
+	})
+}
+
+func (s *DiaryService) ExportBackup() (bool, error) {
+	book, err := s.Load()
+	if err != nil {
+		return false, err
+	}
+	name := "哥布林日记备份-" + time.Now().Format(time.DateOnly) + ".json"
+	return s.saveExport(name, "json", func(path string) error {
+		return writeDaybook(path, book)
+	})
+}
+
+func (s *DiaryService) saveExport(name, extension string, write func(string) error) (bool, error) {
 	if s.chooseSavePath == nil {
 		return false, errors.New("无法打开保存对话框")
 	}
-	path, err := s.chooseSavePath(name, "md")
+	path, err := s.chooseSavePath(name, extension)
 	if err != nil || path == "" {
 		return false, err
 	}
-	if !strings.EqualFold(filepath.Ext(path), ".md") {
-		return false, errors.New("请选择 .md 文件名")
+	if !strings.EqualFold(filepath.Ext(path), "."+extension) {
+		return false, fmt.Errorf("请选择 .%s 文件名", extension)
 	}
-	if err := writeAtomically(path, func(file *os.File) error {
-		_, err := file.WriteString(markdownDiaries(diaries))
-		return err
-	}); err != nil {
+	source, err := filepath.Abs(s.path)
+	if err != nil {
+		return false, err
+	}
+	destination, err := filepath.Abs(path)
+	if err != nil {
+		return false, err
+	}
+	original, originalErr := os.Stat(source)
+	target, targetErr := os.Stat(destination)
+	sameFile := originalErr == nil && targetErr == nil && os.SameFile(original, target)
+	if strings.EqualFold(source, destination) || sameFile {
+		return false, errors.New("请选择其他位置，应用正在使用这个日记文件")
+	}
+	if err := write(destination); err != nil {
 		return false, fmt.Errorf("无法导出日记：%w", err)
 	}
 	return true, nil

@@ -556,6 +556,7 @@ dialog textarea::placeholder { color: #66718a; }
 .review-day-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
 .review-day-mood { padding: 3px 5px; border-radius: 5px; color: var(--mood-color); background: var(--mood-bg); font-size: 10px; }
 .data-section { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #f9faff; }
+.data-section + .data-section { margin-top: 9px; }
 .data-section h3 { margin-bottom: 4px; font-size: 14px; }
 .data-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .template-preview {

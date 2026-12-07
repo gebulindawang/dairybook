@@ -429,6 +429,7 @@ function updateExportControls() {
   const current = title.value.trim() || body.value.trim() || savedDiary.mood;
   $("export-current").disabled = unavailable || !current;
   $("export-all").disabled = unavailable || !(current || book.diaries.some((diary) => diary.date !== activeDate));
+  $("export-backup").disabled = unavailable;
 }
 
 function enqueue(action) {
@@ -1053,15 +1054,18 @@ $("open-data").addEventListener("click", () => {
   dataDialog.showModal();
 });
 $("close-data").addEventListener("click", () => dataDialog.close());
-for (const [id, date] of [["export-current", () => activeDate], ["export-all", () => ""]]) {
-  $(id).addEventListener("click", () => runAction(async () => {
+function exportData(method, message, ...args) {
+  return runAction(async () => {
     $("data-error").hidden = true;
-    if (await call("ExportMarkdown", date())) {
+    if (await call(method, ...args)) {
       dataDialog.close();
-      showToast("已导出 Markdown");
+      showToast(message);
     }
-  }));
+  });
 }
+$("export-current").addEventListener("click", () => exportData("ExportMarkdown", "已导出 Markdown", activeDate));
+$("export-all").addEventListener("click", () => exportData("ExportMarkdown", "已导出 Markdown", ""));
+$("export-backup").addEventListener("click", () => exportData("ExportBackup", "已保存完整备份"));
 $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
 searchInput.addEventListener("keydown", (event) => {

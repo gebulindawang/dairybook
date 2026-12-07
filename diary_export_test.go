@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -51,5 +52,50 @@ func TestExportMarkdownMakesStandaloneChronologicalFile(t *testing.T) {
 	service.chooseSavePath = func(string, string) (string, error) { return "", nil }
 	if written, err := service.ExportMarkdown(later); err != nil || written {
 		t.Fatalf("cancelled export: %t, %v", written, err)
+	}
+}
+
+func TestExportBackupIncludesNotesAndProtectsActiveFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "daybook.json")
+	service := openDaybook(path)
+	const date = "2026-12-08"
+	if _, err := service.SaveDiary(date, "标题", "正文"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetDiaryMood(date, "bright"); err != nil {
+		t.Fatal(err)
+	}
+	book, err := service.AddNote("待整理")
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err = service.AddNote("保留在回收站")
+	if err != nil {
+		t.Fatal(err)
+	}
+	archived := book.Notes[1].ID
+	if _, err := service.MergeNotes(date, []string{archived}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.TrashNote(archived); err != nil {
+		t.Fatal(err)
+	}
+	service.chooseSavePath = func(string, string) (string, error) { return path, nil }
+	if written, err := service.ExportBackup(); err == nil || written {
+		t.Fatalf("backup allowed live path: %t, %v", written, err)
+	}
+	backup := filepath.Join(dir, "backup.json")
+	service.chooseSavePath = func(string, string) (string, error) { return backup, nil }
+	if written, err := service.ExportBackup(); err != nil || !written {
+		t.Fatalf("backup failed: %t, %v", written, err)
+	}
+	expected, err := openDaybook(path).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual, err := openDaybook(backup).Load()
+	if err != nil || !reflect.DeepEqual(expected, actual) {
+		t.Fatalf("backup lost data: %+v, %v", actual, err)
 	}
 }
