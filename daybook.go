@@ -32,8 +32,9 @@ type Diary struct {
 }
 
 type Daybook struct {
-	Notes   []Note  `json:"notes"`
-	Diaries []Diary `json:"diaries"`
+	Notes   []Note         `json:"notes"`
+	Diaries []Diary        `json:"diaries"`
+	History []DiaryVersion `json:"history,omitempty"`
 }
 
 type noteMerge struct {
@@ -84,6 +85,11 @@ func (s *DiaryService) CloseWindow() {
 }
 
 func (s *DiaryService) Load() (Daybook, error) {
+	book, err := s.snapshot()
+	return book.currentView(), err
+}
+
+func (s *DiaryService) snapshot() (Daybook, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.data, s.loadError
@@ -302,7 +308,7 @@ func (s *DiaryService) mergeNotes(ids []string, destination func(Note) string) (
 		return Daybook{}, err
 	}
 	s.lastMerge = &noteBatchMerge{diaries: diaries, ids: selected}
-	return s.data, nil
+	return s.data.currentView(), nil
 }
 
 func (s *DiaryService) UndoMerge() (Daybook, error) {
@@ -330,11 +336,20 @@ func (s *DiaryService) UndoMerge() (Daybook, error) {
 		return Daybook{}, err
 	}
 	s.lastMerge = nil
-	return s.data, nil
+	return s.data.currentView(), nil
 }
 
 func (s *DiaryService) copyData() Daybook {
-	return Daybook{Notes: slices.Clone(s.data.Notes), Diaries: slices.Clone(s.data.Diaries)}
+	return Daybook{
+		Notes:   slices.Clone(s.data.Notes),
+		Diaries: slices.Clone(s.data.Diaries),
+		History: slices.Clone(s.data.History),
+	}
+}
+
+func (book Daybook) currentView() Daybook {
+	book.History = nil
+	return book
 }
 
 func (s *DiaryService) change(apply func(*Daybook) error) (Daybook, error) {
@@ -350,7 +365,7 @@ func (s *DiaryService) change(apply func(*Daybook) error) (Daybook, error) {
 	if err := s.persist(next); err != nil {
 		return Daybook{}, err
 	}
-	return s.data, nil
+	return s.data.currentView(), nil
 }
 
 func (s *DiaryService) persist(next Daybook) error {

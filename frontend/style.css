@@ -678,6 +678,14 @@ dialog textarea::placeholder { color: var(--muted); }
 .reader-copy p { margin-top: 17px; color: var(--paper-ink); font-size: var(--reader-size); line-height: 1.95; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reader-copy .tag-chip { display: inline-flex; align-items: center; min-height: 0; }
 .reader-copy .reader-mood { background: var(--mood-bg); color: var(--mood-color); }
+.history-dialog { width: min(560px, calc(100% - 24px)); }
+.history-versions { display: grid; gap: 4px; max-height: 135px; margin: 9px 0; overflow: auto; scrollbar-width: thin; }
+.history-versions .search-result { align-items: center; min-height: 34px; }
+.history-versions [aria-pressed="true"] { background: var(--accent-soft); }
+#history-empty { margin-top: 9px; }
+.history-preview { max-height: min(30dvh, 250px); padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); overflow: auto; }
+.history-preview h3 { font-size: 14px; overflow-wrap: anywhere; }
+.history-preview p { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .import-preview { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 #import-summary { margin-bottom: 4px; font-weight: 650; color: var(--ink-muted); white-space: pre-line; }
 .template-preview {
@@ -768,6 +776,7 @@ dialog textarea::placeholder { color: var(--muted); }
   .tag-form input { font-size: 16px; }
   .mood-button, .mood-option { min-height: 44px; }
   .read-diary, .reader-toolbar .button { min-height: 44px; }
+  .history-versions .search-result { min-height: 44px; }
   .data-actions .button { min-height: 44px; }
   .command-list .search-result { min-height: 44px; }
   .appearance-option { min-height: 44px; }

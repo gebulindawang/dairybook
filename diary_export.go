@@ -41,7 +41,7 @@ func (s *DiaryService) ExportMarkdown(date string) (bool, error) {
 }
 
 func (s *DiaryService) ExportBackup() (bool, error) {
-	book, err := s.Load()
+	book, err := s.snapshot()
 	if err != nil {
 		return false, err
 	}

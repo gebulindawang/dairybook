@@ -24,6 +24,7 @@ const reviewDialog = $("review-dialog");
 const dataDialog = $("data-dialog");
 const tagsDialog = $("tags-dialog");
 const readerDialog = $("reader-dialog");
+const historyDialog = $("history-dialog");
 const searchDialog = $("search-dialog");
 const searchInput = $("search-input");
 const searchTag = $("search-tag");
@@ -34,6 +35,7 @@ const dateFormatter = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "nu
 const weekdayFormatter = new Intl.DateTimeFormat("zh-CN", { weekday: "long" });
 const timeFormatter = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 const calendarFormatter = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" });
+const versionFormatter = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "medium" });
 
 let book = { notes: [], diaries: [] };
 let activeDate = dateKey(new Date());
@@ -68,6 +70,8 @@ let backupPreview;
 let draftTags = [];
 let readerEntries = [];
 let readerIndex = 0;
+let diaryVersions = [];
+let selectedVersion;
 let templateIndex = 0;
 let searchScope = "all";
 let searchHits = [];
@@ -405,6 +409,8 @@ function updateControls() {
   $("open-mood").disabled = unavailable;
   $("open-review").disabled = unavailable;
   $("open-data").disabled = unavailable;
+  $("open-history").disabled = unavailable;
+  updateHistoryControls();
   updateTagsButton();
   updateReaderButton();
   if (dataDialog.open) updateExportControls();
@@ -497,18 +503,19 @@ function updateExportControls() {
   $("export-all").disabled = unavailable || !(current || book.diaries.some((diary) => diary.date !== activeDate));
   $("export-backup").disabled = unavailable;
   $("preview-import").disabled = unavailable;
-  $("apply-import").disabled = unavailable || !backupPreview || !(backupPreview.diaries || backupPreview.notes);
+  $("apply-import").disabled = unavailable || !backupPreview || !(backupPreview.diaries || backupPreview.notes || backupPreview.versions);
   $("cancel-import").disabled = unavailable;
 }
 
 function renderBackupPreview() {
   $("import-preview").hidden = !backupPreview;
   if (backupPreview) {
-    const { diaries, notes, skippedDiary, skippedNotes, unlinkedNotes } = backupPreview;
+    const { diaries, notes, versions, skippedDiary, skippedNotes, skippedVersions, unlinkedNotes } = backupPreview;
     const lines = [
       "新增 " + diaries + " 篇日记、" + notes + " 条随手记",
       "跳过 " + skippedDiary + " 篇已有日记、" + skippedNotes + " 条已有随手记",
     ];
+    if (versions || skippedVersions) lines.push("新增 " + versions + " 个版本、跳过 " + skippedVersions + " 个已有版本");
     if (unlinkedNotes) lines.push(unlinkedNotes + " 条随手记将解除与冲突日记的关联");
     $("import-summary").textContent = lines.join("\n");
   }
@@ -619,6 +626,41 @@ function moveReader(delta) {
   if (control?.disabled) $("reader-page").focus({ preventScroll: true });
 }
 
+function updateHistoryControls() {
+  const unavailable = busy || closing || !loaded;
+  $("save-version").disabled = unavailable || !(title.value.trim() || body.value.trim());
+  $("restore-version").disabled = unavailable || !selectedVersion ||
+    (selectedVersion.title === title.value && selectedVersion.body === body.value);
+}
+
+function selectDiaryVersion(version) {
+  selectedVersion = version;
+  for (const button of $("history-versions").children) {
+    button.setAttribute("aria-pressed", String(button.dataset.version === version?.id));
+  }
+  $("history-preview").hidden = !version;
+  $("restore-version").hidden = !version;
+  $("history-title").textContent = version?.title || "无标题日记";
+  $("history-body").textContent = version?.body || "";
+  updateHistoryControls();
+}
+
+function renderVersions(versions) {
+  diaryVersions = versions;
+  $("history-empty").hidden = versions.length > 0;
+  $("history-versions").replaceChildren(...versions.map((version) => {
+    const button = el("button", "search-result");
+    button.type = "button";
+    button.dataset.version = version.id;
+    button.append(
+      el("span", "search-result-title", version.title.trim() || "无标题日记"),
+      el("time", "search-result-meta", versionFormatter.format(new Date(version.savedAt))),
+    );
+    return button;
+  }));
+  selectDiaryVersion(versions[0]);
+}
+
 async function runAction(action) {
   if (busy || closing || !loaded) return;
   busy = true;
@@ -667,7 +709,7 @@ function showError(error) {
   const targets = [
     [dateDialog, "merge-error"], [batchMergeDialog, "batch-merge-error"],
     [editDialog, "edit-error"], [composeDialog, "compose-error"],
-    [moodDialog, "mood-error"], [dataDialog, "data-error"], [tagsDialog, "tags-error"],
+    [moodDialog, "mood-error"], [dataDialog, "data-error"], [tagsDialog, "tags-error"], [historyDialog, "history-error"],
   ];
   const openDialog = targets.find(([dialog]) => dialog.open);
   const target = openDialog ? $(openDialog[1]) : null;
@@ -1314,6 +1356,29 @@ readerDialog.addEventListener("keydown", (event) => {
   event.preventDefault();
   moveReader(event.key === "ArrowLeft" ? -1 : 1);
 });
+$("open-history").addEventListener("click", () => runAction(async () => {
+  $("history-error").hidden = true;
+  $("history-date").textContent = calendarDayLabel(fromKey(activeDate), false);
+  renderVersions(await call("DiaryVersions", activeDate));
+  historyDialog.showModal();
+}));
+$("close-history").addEventListener("click", () => historyDialog.close());
+$("history-versions").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-version]");
+  if (button) selectDiaryVersion(diaryVersions.find((version) => version.id === button.dataset.version));
+});
+$("save-version").addEventListener("click", () => runAction(async () => {
+  $("history-error").hidden = true;
+  renderVersions(await call("SaveDiaryVersion", activeDate));
+}));
+$("restore-version").addEventListener("click", () => runAction(async () => {
+  if (!selectedVersion) return;
+  $("history-error").hidden = true;
+  rememberDiary(await call("RestoreDiaryVersion", activeDate, selectedVersion.id));
+  historyDialog.close();
+  renderDiary(activeDate);
+  showToast("已恢复所选版本");
+}));
 $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
 searchTag.addEventListener("change", renderSearch);
@@ -1551,6 +1616,7 @@ const commandPalette = createCommandPalette([
   { name: "打开收藏", keywords: "星标 favorites", run: () => openSearch("favorites") },
   { name: "打开往年此日", keywords: "回忆 历史 memories", run: () => openSearch("memories") },
   { name: "阅读当前日记", keywords: "浏览 read", available: () => !$("open-reader").disabled, run: openReader },
+  { name: "查看日记版本", keywords: "历史 快照 恢复 version", run: () => $("open-history").click() },
   { name: "打开写作模板", keywords: "提纲 template", run: () => $("open-templates").click() },
   { name: "打开日记设置", keywords: "外观 主题 备份 导出 settings", run: () => $("open-data").click() },
   { name: "切换专注模式", shortcut: "Ctrl+Shift+F", keywords: "写作 focus", available: () => !mobileLayout.matches, run: () => setFocusMode(!focusMode) },

@@ -11,12 +11,14 @@ import (
 )
 
 type BackupPreview struct {
-	ID            string `json:"id"`
-	Diaries       int    `json:"diaries"`
-	Notes         int    `json:"notes"`
-	SkippedDiary  int    `json:"skippedDiary"`
-	SkippedNotes  int    `json:"skippedNotes"`
-	UnlinkedNotes int    `json:"unlinkedNotes"`
+	ID              string `json:"id"`
+	Diaries         int    `json:"diaries"`
+	Notes           int    `json:"notes"`
+	Versions        int    `json:"versions"`
+	SkippedDiary    int    `json:"skippedDiary"`
+	SkippedNotes    int    `json:"skippedNotes"`
+	SkippedVersions int    `json:"skippedVersions"`
+	UnlinkedNotes   int    `json:"unlinkedNotes"`
 }
 
 type backupImport struct {
@@ -63,13 +65,13 @@ func (s *DiaryService) ImportBackup(id string) (Daybook, error) {
 	if preview != planned.preview {
 		return Daybook{}, errors.New("当前记录已变化，请重新预览备份")
 	}
-	if preview.Diaries > 0 || preview.Notes > 0 {
+	if preview.Diaries > 0 || preview.Notes > 0 || preview.Versions > 0 {
 		if err := s.persist(next); err != nil {
 			return Daybook{}, err
 		}
 	}
 	s.pendingImport = nil
-	return s.data, nil
+	return s.data.currentView(), nil
 }
 
 func readBackup(path string) (Daybook, error) {
@@ -80,11 +82,13 @@ func readBackup(path string) (Daybook, error) {
 	var data struct {
 		Notes   json.RawMessage `json:"notes"`
 		Diaries json.RawMessage `json:"diaries"`
+		History []DiaryVersion  `json:"history"`
 	}
 	if err := json.Unmarshal(raw, &data); err != nil || data.Notes == nil || data.Diaries == nil {
 		return Daybook{}, errors.New("文件不是有效的哥布林日记备份")
 	}
 	var book Daybook
+	book.History = data.History
 	if json.Unmarshal(data.Notes, &book.Notes) != nil || json.Unmarshal(data.Diaries, &book.Diaries) != nil {
 		return Daybook{}, errors.New("备份里的日记或随手记格式不正确")
 	}
@@ -108,6 +112,14 @@ func readBackup(path string) (Daybook, error) {
 			return Daybook{}, errors.New("备份包含无效或重复的随手记")
 		}
 		ids[note.ID] = true
+	}
+	versionIDs := make(map[string]bool, len(book.History))
+	for _, version := range book.History {
+		if strings.TrimSpace(version.ID) == "" || versionIDs[version.ID] || version.SavedAt.IsZero() ||
+			validateDate(version.Date) != nil || !(Diary{Title: version.Title, Body: version.Body}).hasText() {
+			return Daybook{}, errors.New("备份包含无效或重复的日记版本")
+		}
+		versionIDs[version.ID] = true
 	}
 	return book, nil
 }
@@ -151,6 +163,20 @@ func mergeBackup(destination *Daybook, current, source Daybook) BackupPreview {
 	}
 	if destination != nil && preview.Notes > 0 {
 		slices.SortStableFunc(destination.Notes, func(a, b Note) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	}
+	versions := make(map[string]bool, len(current.History))
+	for _, version := range current.History {
+		versions[version.ID] = true
+	}
+	for _, version := range source.History {
+		if versions[version.ID] {
+			preview.SkippedVersions++
+			continue
+		}
+		preview.Versions++
+		if destination != nil {
+			destination.History = append(destination.History, version)
+		}
 	}
 	return preview
 }

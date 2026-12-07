@@ -97,6 +97,7 @@
               </button>
               <div class="paper-actions">
                 <button type="button" class="text-button read-diary" id="open-reader" aria-haspopup="dialog" disabled>阅读</button>
+                <button type="button" class="text-button read-diary" id="open-history" aria-haspopup="dialog" disabled>版本</button>
                 <button type="button" class="text-button mood-button" id="open-mood" aria-haspopup="dialog" disabled><span class="mood-dot" aria-hidden="true"></span><span id="mood-label">心情</span></button>
                 <button type="button" class="text-button favorite-diary" id="favorite-diary" aria-pressed="false" disabled><span class="favorite-star" aria-hidden="true"></span>收藏</button>
                 <span id="character-count">0 字</span>
@@ -328,7 +329,7 @@
     </section>
     <section class="data-section" aria-labelledby="backup-heading">
       <h3 id="backup-heading">完整备份</h3>
-      <p>保存日记、随手记及回收站内容的 JSON 副本。</p>
+      <p>保存日记、随手记、回收站和日记版本的 JSON 副本。</p>
       <div class="data-actions">
         <button type="button" class="button secondary" id="export-backup">保存备份</button>
         <button type="button" class="button secondary" id="preview-import">导入备份</button>
@@ -383,6 +384,27 @@
       </div>
       <button type="button" class="button secondary" id="reader-edit">查看编辑页</button>
     </footer>
+  </dialog>
+
+  <dialog id="history-dialog" class="history-dialog" aria-labelledby="history-heading">
+    <div class="dialog-heading">
+      <h2 id="history-heading">日记版本</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-history" aria-label="关闭日记版本"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <p id="history-date"></p>
+    <div class="data-actions">
+      <button type="button" class="button secondary" id="save-version">保存当前版本</button>
+    </div>
+    <p id="history-empty">这一天还没有保存的版本。</p>
+    <div id="history-versions" class="history-versions" role="group" aria-label="已保存的版本"></div>
+    <section class="history-preview" id="history-preview" aria-label="正文预览" hidden>
+      <h3 id="history-title"></h3>
+      <p id="history-body"></p>
+    </section>
+    <p id="history-error" class="dialog-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="button primary" id="restore-version" hidden>恢复所选版本</button>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" hidden>
