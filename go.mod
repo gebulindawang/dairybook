@@ -2,7 +2,10 @@ module github.com/gebulindawang/dairybook
 
 go 1.26.0
 
-require github.com/wailsapp/wails/v3 v3.0.0
+require (
+	github.com/wailsapp/wails/v3 v3.0.0
+	github.com/yuin/goldmark v1.8.7
+)
 
 require (
 	github.com/adrg/xdg v0.5.3 // indirect

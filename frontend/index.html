@@ -410,14 +410,18 @@
   <dialog id="reader-dialog" class="reader-dialog" aria-label="阅读日记">
     <header class="reader-header">
       <span id="reader-date" aria-live="polite"></span>
-      <button type="button" class="icon-button dismiss-button" id="close-reader" aria-label="关闭阅读"><span class="icon icon-close" aria-hidden="true"></span></button>
+      <div class="review-heading-actions">
+        <button type="button" class="text-button" id="reader-markdown" aria-pressed="false">Markdown</button>
+        <button type="button" class="icon-button dismiss-button" id="close-reader" aria-label="关闭阅读"><span class="icon icon-close" aria-hidden="true"></span></button>
+      </div>
     </header>
     <article class="reader-page" id="reader-page" aria-labelledby="reader-title" tabindex="0" autofocus>
       <div class="reader-copy">
         <h2 id="reader-title"></h2>
         <div id="reader-meta" class="tag-list" hidden></div>
         <button type="button" class="text-button reader-sources" id="reader-sources" hidden>查看随手记素材</button>
-        <p id="reader-body"></p>
+        <div id="reader-body" class="reader-body"></div>
+        <p id="reader-render-error" class="dialog-error" role="status" hidden>无法显示 Markdown，已显示原文。</p>
       </div>
     </article>
     <footer class="reader-toolbar">

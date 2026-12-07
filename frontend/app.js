@@ -77,6 +77,7 @@ let backupPreview;
 let draftTags = [];
 let readerEntries = [];
 let readerIndex = 0;
+let readerMarkdown = false;
 let diaryVersions = [];
 let selectedVersion;
 let templateIndex = 0;
@@ -678,8 +679,7 @@ function renderReader() {
   $("reader-date").textContent = calendarDayLabel(date, false) + " · " + weekdayFormatter.format(date);
   const mood = moods.get(diary.mood);
   $("reader-title").textContent = diary.title.trim() || (diary.body.trim() ? "无标题日记" : "心情记录");
-  $("reader-body").textContent = diary.body;
-  $("reader-body").hidden = !diary.body.trim();
+  renderReaderBody(diary);
   const tags = (diary.tags ?? []).map((tag) => el("span", "tag-chip", tag));
   if (mood) {
     const moodBadge = el("span", "tag-chip reader-mood", mood);
@@ -694,6 +694,28 @@ function renderReader() {
   $("reader-previous").disabled = readerIndex === 0;
   $("reader-next").disabled = readerIndex === readerEntries.length - 1;
   $("reader-page").scrollTop = 0;
+}
+
+async function renderReaderBody(diary) {
+  const content = $("reader-body");
+  content.classList.remove("markdown-body");
+  content.hidden = !diary.body.trim();
+  content.textContent = diary.body;
+  $("reader-render-error").hidden = true;
+  const toggle = $("reader-markdown");
+  toggle.disabled = content.hidden;
+  toggle.setAttribute("aria-pressed", String(readerMarkdown));
+  if (!readerMarkdown || content.hidden) return;
+
+  const stillReading = () => readerDialog.open && readerMarkdown && readerEntries[readerIndex] === diary;
+  try {
+    const html = await call("RenderDiaryMarkdown", diary.body);
+    if (!stillReading()) return;
+    content.innerHTML = html;
+    content.classList.add("markdown-body");
+  } catch {
+    if (stillReading()) $("reader-render-error").hidden = false;
+  }
 }
 
 function moveReader(delta) {
@@ -1516,6 +1538,10 @@ $("save-tags").addEventListener("click", () => runAction(async () => {
 }));
 $("open-reader").addEventListener("click", openReader);
 $("close-reader").addEventListener("click", () => readerDialog.close());
+$("reader-markdown").addEventListener("click", () => {
+  readerMarkdown = !readerMarkdown;
+  renderReaderBody(readerEntries[readerIndex]);
+});
 $("reader-previous").addEventListener("click", () => moveReader(-1));
 $("reader-next").addEventListener("click", () => moveReader(1));
 $("reader-sources").addEventListener("click", () => {
