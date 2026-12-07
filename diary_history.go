@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -13,6 +14,11 @@ type DiaryVersion struct {
 	Title   string    `json:"title"`
 	Body    string    `json:"body"`
 	SavedAt time.Time `json:"savedAt"`
+}
+
+func clearedDiaryText(before, after Diary) bool {
+	return before.hasText() && !after.hasText() ||
+		strings.TrimSpace(before.Body) != "" && strings.TrimSpace(after.Body) == ""
 }
 
 func versionsFor(book Daybook, date string) []DiaryVersion {

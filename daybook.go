@@ -154,6 +154,9 @@ func (s *DiaryService) SaveDiary(date, title, body string) (Diary, error) {
 	diary := Diary{Date: date, Title: title, Body: body}
 	_, err := s.change(func(next *Daybook) error {
 		existing := findDiary(*next, date)
+		if clearedDiaryText(existing, diary) {
+			addVersion(next, existing)
+		}
 		diary.Favorite = existing.Favorite && diary.hasText()
 		diary.Mood = existing.Mood
 		diary.Tags = existing.Tags

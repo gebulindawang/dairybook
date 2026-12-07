@@ -534,6 +534,8 @@ async function flushDiary() {
   const newTitle = title.value;
   const newBody = body.value;
   if (newTitle === savedDiary.title && newBody === savedDiary.body) return;
+  const clearedText = (hasDiaryText(savedDiary) && !(newTitle.trim() || newBody.trim())) ||
+    (savedDiary.body.trim() && !newBody.trim());
   setSaveState("saving", "正在保存…");
   let diary;
   try {
@@ -550,6 +552,7 @@ async function flushDiary() {
   renderRecent();
   updateFavoriteButton();
   renderDiaryTags();
+  if (clearedText) showToast("已保留清空前的版本", { type: "history", date });
 }
 
 function scheduleSave() {
@@ -699,6 +702,7 @@ function showToast(message, action = null, kind = "success") {
   toast.hidden = false;
   $("undo-merge").hidden = action?.type !== "merge";
   $("restore-toast").hidden = action?.type !== "trash";
+  $("history-toast").hidden = action?.type !== "history";
   $("view-toast").hidden = action?.type !== "merge" || !action.date || action.date === activeDate;
   revealToast(toast);
   if (!action) toastTimer = setTimeout(hideToast, 6500);
@@ -1356,12 +1360,16 @@ readerDialog.addEventListener("keydown", (event) => {
   event.preventDefault();
   moveReader(event.key === "ArrowLeft" ? -1 : 1);
 });
-$("open-history").addEventListener("click", () => runAction(async () => {
-  $("history-error").hidden = true;
-  $("history-date").textContent = calendarDayLabel(fromKey(activeDate), false);
-  renderVersions(await call("DiaryVersions", activeDate));
-  historyDialog.showModal();
-}));
+function openHistory(date = activeDate) {
+  return runAction(async () => {
+    if (date !== activeDate) renderDiary(date);
+    $("history-error").hidden = true;
+    $("history-date").textContent = calendarDayLabel(fromKey(activeDate), false);
+    renderVersions(await call("DiaryVersions", activeDate));
+    historyDialog.showModal();
+  });
+}
+$("open-history").addEventListener("click", () => openHistory());
 $("close-history").addEventListener("click", () => historyDialog.close());
 $("history-versions").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-version]");
@@ -1605,6 +1613,11 @@ $("view-toast").addEventListener("click", () => {
   if (toastAction?.type !== "merge" || !toastAction.date) return;
   if (mobileNotesOpen) setNotesOpen(false);
   openDate(toastAction.date);
+});
+$("history-toast").addEventListener("click", () => {
+  if (toastAction?.type !== "history") return;
+  if (mobileNotesOpen) setNotesOpen(false);
+  openHistory(toastAction.date);
 });
 $("close-toast").addEventListener("click", hideToast);
 const commandPalette = createCommandPalette([

@@ -73,3 +73,25 @@ func TestBackupImportKeepsVersionsForDatesWithoutADiary(t *testing.T) {
 		t.Fatalf("import lost old version: %+v, %v", versions, err)
 	}
 }
+
+func TestClearingBodyAutomaticallySavesRecoverableVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daybook.json")
+	service := openDaybook(path)
+	const date = "2026-12-08"
+	if _, err := service.SaveDiary(date, "标题", "清空前的正文"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SaveDiary(date, "标题", "正文中只删了几字"); err != nil {
+		t.Fatal(err)
+	}
+	if history, err := service.DiaryVersions(date); err != nil || len(history) != 0 {
+		t.Fatalf("ordinary autosave unexpectedly created a snapshot: %+v, %v", history, err)
+	}
+	if _, err := service.SaveDiary(date, "标题", " "); err != nil {
+		t.Fatal(err)
+	}
+	history, err := openDaybook(path).DiaryVersions(date)
+	if err != nil || len(history) != 1 || history[0].Body != "正文中只删了几字" {
+		t.Fatalf("clearing body lost the earlier version: %+v, %v", history, err)
+	}
+}
