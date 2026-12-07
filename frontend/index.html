@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light">
   <title>哥布林日记</title>
   <link rel="stylesheet" href="/style.css">
@@ -11,17 +11,36 @@
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <div class="shell">
-    <aside class="sidebar" aria-label="日历和最近日记">
+  <div class="shell" id="workspace">
+    <header class="app-bar">
       <div class="brand">
         <span class="brand-icon" aria-hidden="true"><i class="icon icon-book"></i></span>
         <span>哥布林日记</span>
       </div>
-      <button type="button" id="today" class="today-button"><span class="icon icon-sun" aria-hidden="true"></span> 回到今天</button>
+      <button type="button" class="search-trigger" id="open-search" aria-label="搜索日记和随手记" aria-keyshortcuts="Control+F" aria-haspopup="dialog">
+        <span class="icon icon-search" aria-hidden="true"></span><span>搜索日记和随手记</span><kbd>Ctrl F</kbd>
+      </button>
+      <div class="app-actions">
+        <button type="button" class="button toolbar-button" id="focus-mode" aria-label="专注模式" aria-pressed="false" aria-keyshortcuts="Control+Shift+F" title="专注模式 (Ctrl+Shift+F)">
+          <span class="icon icon-focus" aria-hidden="true"></span><span id="focus-label">专注</span>
+        </button>
+        <button type="button" class="button toolbar-button" id="toggle-notes" aria-label="随手记" aria-controls="notes-pane" aria-expanded="true">
+          <span class="icon icon-pane" aria-hidden="true"></span><span>随手记</span>
+        </button>
+        <button type="button" class="button primary quick-note-button" id="quick-note" title="新建随手记 (Ctrl+N)" aria-keyshortcuts="Control+N" aria-haspopup="dialog" disabled>
+          <span class="icon icon-plus" aria-hidden="true"></span>新建随手记
+        </button>
+      </div>
+    </header>
 
+    <aside class="sidebar" aria-label="日历和最近日记">
       <section class="calendar" aria-label="选择日期">
+        <div class="section-heading">
+          <h2>日历</h2>
+          <button type="button" id="today" class="today-button" aria-label="回到今天">今天</button>
+        </div>
         <div class="calendar-toolbar">
-          <h2 id="month-label"></h2>
+          <button type="button" class="month-label" id="month-label" aria-haspopup="dialog" title="跳转到年月"><span id="sidebar-month"></span><span class="chevron down" aria-hidden="true"></span></button>
           <button type="button" class="icon-button" id="previous-month" aria-label="上个月"><span class="chevron previous" aria-hidden="true"></span></button>
           <button type="button" class="icon-button" id="next-month" aria-label="下个月"><span class="chevron" aria-hidden="true"></span></button>
         </div>
@@ -33,108 +52,136 @@
         <h2 id="recent-heading">最近日记</h2>
         <div id="recent-diaries" class="recent-diaries"></div>
       </section>
-      <div class="sidebar-footer"><span class="local-dot" aria-hidden="true"></span> 仅保存在本机</div>
+      <div class="sidebar-footer"><span class="icon icon-lock" aria-hidden="true"></span> 仅保存在本机</div>
     </aside>
 
-    <main class="diary" aria-labelledby="diary-heading">
-      <header class="toolbar diary-toolbar">
-        <h1 id="diary-heading">日记</h1>
-        <div class="toolbar-actions" role="group" aria-label="日记工具">
-          <span id="save-state" class="save-state" role="status">正在打开…</span>
-          <button type="button" class="button toolbar-button save-button" id="save-diary" title="保存日记 (Ctrl+S)" aria-keyshortcuts="Control+S" disabled>保存</button>
-          <button type="button" class="button toolbar-button" id="open-search" title="搜索日记和随手记 (Ctrl+F)" aria-label="搜索日记和随手记" aria-keyshortcuts="Control+F" aria-haspopup="dialog"><span class="icon icon-search" aria-hidden="true"></span><span class="search-label">搜索</span></button>
-          <button type="button" class="button toolbar-button pane-toggle" id="toggle-notes" aria-controls="notes-pane" aria-expanded="true" title="展开或收起随手记"><span class="icon icon-pane" aria-hidden="true"></span>随手记</button>
-          <button type="button" class="button primary quick-note-button" id="quick-note" title="新建随手记 (Ctrl+N)" aria-keyshortcuts="Control+N"><span class="icon icon-plus" aria-hidden="true"></span>新建随手记</button>
-        </div>
-      </header>
-
+    <main class="diary" aria-label="日记">
       <div class="diary-scroll">
         <div class="diary-content">
-          <div class="date-banner">
+          <header class="date-banner">
             <div class="date-copy">
               <div class="date-meta">
                 <p id="banner-weekday" class="banner-weekday"></p>
                 <span id="today-tag" class="today-tag" hidden>今天</span>
               </div>
-              <div id="banner-date" class="banner-date" aria-live="polite"></div>
-              <div class="date-stepper" role="group" aria-label="切换日记日期">
-                <button type="button" class="date-step" id="previous-day" title="前一天"><span class="chevron previous" aria-hidden="true"></span>前一天</button>
-                <button type="button" class="date-step" id="next-day" title="后一天">后一天<span class="chevron" aria-hidden="true"></span></button>
-              </div>
+              <h1 id="banner-date" class="banner-date" aria-live="polite"></h1>
             </div>
-            <img class="goblin" src="/assets/goblin.png" alt="" draggable="false">
-          </div>
+            <div class="date-stepper" role="group" aria-label="切换日记日期">
+              <button type="button" class="date-step" id="previous-day" aria-label="前一天" title="前一天"><span class="chevron previous" aria-hidden="true"></span></button>
+              <button type="button" class="date-step date-picker-trigger" id="pick-date" aria-haspopup="dialog" disabled><span class="icon icon-calendar" aria-hidden="true"></span>选日期</button>
+              <button type="button" class="date-step" id="next-day" aria-label="后一天" title="后一天"><span class="chevron" aria-hidden="true"></span></button>
+            </div>
+          </header>
 
-          <div class="paper">
-            <input type="text" id="diary-title" class="diary-title" aria-label="日记标题" placeholder="写个标题" autocomplete="off" disabled>
+          <section class="paper" aria-label="日记编辑器">
+            <input type="text" id="diary-title" class="diary-title" aria-label="日记标题" placeholder="给这一天起个标题" autocomplete="off" disabled>
             <textarea id="diary-body" class="diary-body" aria-label="日记正文" placeholder="今天想记下什么？" spellcheck="false" disabled></textarea>
-            <div class="paper-footer"><span>正文会自动保存</span><span id="character-count">0 字</span></div>
-            <span class="page-fold" aria-hidden="true"></span>
-          </div>
+            <div class="paper-footer">
+              <button type="button" id="save-diary" class="save-button" aria-label="立即保存日记" aria-keyshortcuts="Control+S" title="立即保存 (Ctrl+S)" disabled>
+                <span class="save-indicator" aria-hidden="true"></span><span id="save-state" class="save-state" role="status">正在打开…</span>
+              </button>
+              <span id="character-count">0 字</span>
+            </div>
+          </section>
         </div>
       </div>
     </main>
 
     <aside class="notes" id="notes-pane" aria-labelledby="notes-heading">
-      <header class="toolbar notes-toolbar">
-        <h2 id="notes-heading">随手记</h2>
-        <span id="pending-count" class="note-count" aria-label="待整理数">0</span>
+      <header class="notes-toolbar">
+        <div class="notes-title"><h2 id="notes-heading">随手记</h2><span id="pending-count" class="note-count" aria-label="0 条待整理">0</span></div>
         <button type="button" class="icon-button dismiss-button" id="close-notes" aria-label="收起随手记" title="收起随手记"><span class="icon icon-close" aria-hidden="true"></span></button>
       </header>
-
-      <form id="note-form" class="note-composer">
-        <textarea id="note-text" aria-label="新随手记" placeholder="有个念头，先记下来…" rows="3" spellcheck="false" disabled></textarea>
-        <div class="composer-footer">
-          <kbd title="Ctrl+Enter">Ctrl ↵</kbd>
-          <button type="submit" id="save-note" class="button primary" disabled><span aria-hidden="true">＋</span> 记一条</button>
-        </div>
-      </form>
 
       <div class="note-filters" role="group" aria-label="随手记筛选">
         <button type="button" id="pending-tab" aria-pressed="true">待整理</button>
         <button type="button" id="archived-tab" aria-pressed="false">已整理</button>
         <button type="button" id="trash-tab" aria-pressed="false">回收站</button>
       </div>
+      <div class="note-list-toolbar" id="note-list-toolbar" hidden>
+        <span id="notes-target"></span>
+        <button type="button" class="text-button" id="batch-mode" aria-pressed="false">多选</button>
+      </div>
       <div id="note-list" class="note-list"></div>
-      <div class="merge-bar">
-        <span id="selection-count" class="selection-count">勾选要加入的随手记</span>
-        <div class="merge-actions" id="merge-controls">
-          <button type="button" id="open-merge" class="button primary" disabled><span id="merge-target">加入本篇</span></button>
-          <button type="button" id="choose-merge-date" class="button secondary" aria-haspopup="dialog" disabled>选其他日期 <span class="chevron" aria-hidden="true"></span></button>
+      <div class="merge-bar" id="merge-controls" hidden>
+        <div class="merge-summary">
+          <span id="selection-count"></span>
+          <button type="button" class="text-button" id="select-all-notes">全选</button>
         </div>
+        <div class="merge-actions">
+          <button type="button" id="open-merge" class="button primary" disabled>加入本篇</button>
+          <button type="button" id="choose-merge-date" class="button secondary" aria-haspopup="dialog" disabled>选其他日期</button>
+        </div>
+      </div>
+      <div id="note-menu" class="note-menu" popover aria-label="随手记操作">
+        <button type="button" data-menu-action="date" aria-haspopup="dialog">加入其他日期…</button>
+        <button type="button" data-menu-action="edit" aria-haspopup="dialog">编辑</button>
+        <button type="button" class="destructive" data-menu-action="trash">移到回收站</button>
       </div>
     </aside>
   </div>
+  <dialog id="notes-sheet" class="notes-sheet" aria-labelledby="notes-heading"></dialog>
 
-  <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-heading">
-    <div class="search-header">
-      <h2 id="search-heading">搜索</h2>
-      <button type="button" class="icon-button dismiss-button" id="close-search" aria-label="关闭搜索" title="关闭搜索 (Esc)"><span class="icon icon-close" aria-hidden="true"></span></button>
-    </div>
-    <div class="search-field">
-      <span class="icon icon-search" aria-hidden="true"></span>
-      <input type="search" id="search-input" aria-label="搜索日记和随手记" placeholder="搜索标题、正文或随手记" autocomplete="off" spellcheck="false" autofocus>
-    </div>
-    <div id="search-summary" class="search-summary" role="status" aria-live="polite"></div>
-    <div id="search-results" class="search-results" aria-label="搜索结果"></div>
-  </dialog>
-
-  <dialog id="merge-dialog" aria-labelledby="merge-heading">
-    <form id="merge-form">
-      <h2 id="merge-heading">加入日记</h2>
-      <p id="merge-description"></p>
-      <label for="merge-date">日记日期</label>
-      <input id="merge-date" type="date" required>
-      <div class="date-shortcuts">
-        <button type="button" id="merge-today" class="text-button">今天</button>
-        <button type="button" id="merge-yesterday" class="text-button">昨天</button>
+  <dialog id="compose-dialog" class="compose-dialog" aria-labelledby="compose-heading">
+    <form id="note-form">
+      <div class="dialog-heading">
+        <h2 id="compose-heading">新建随手记</h2>
+        <button type="button" class="icon-button dismiss-button" id="close-compose" aria-label="关闭随手记"><span class="icon icon-close" aria-hidden="true"></span></button>
       </div>
-      <p id="merge-error" class="dialog-error" role="alert" hidden></p>
+      <textarea id="note-text" aria-label="新随手记" placeholder="此刻想记下什么？" rows="5" spellcheck="false" autofocus disabled></textarea>
+      <p id="compose-error" class="dialog-error" role="alert" hidden></p>
       <div class="dialog-actions">
-        <button type="button" id="cancel-merge" class="button secondary">取消</button>
-        <button type="submit" class="button primary">确认加入</button>
+        <kbd class="dialog-hint">Ctrl Enter 保存</kbd>
+        <button type="submit" id="save-note" class="button primary" disabled>保存随手记</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="search-dialog" class="search-dialog" aria-label="搜索">
+    <div class="search-header">
+      <div class="search-field">
+        <span class="icon icon-search" aria-hidden="true"></span>
+        <input type="search" id="search-input" aria-label="搜索日记和随手记" placeholder="搜索标题、正文或随手记" autocomplete="off" spellcheck="false" autofocus>
+      </div>
+      <button type="button" class="icon-button dismiss-button" id="close-search" aria-label="关闭搜索" title="关闭搜索 (Esc)"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <div id="search-results" class="search-results" aria-label="搜索结果"></div>
+    <div id="search-summary" class="search-summary" role="status" aria-live="polite"></div>
+  </dialog>
+
+  <dialog id="date-dialog" class="date-dialog" aria-labelledby="date-heading">
+    <div class="dialog-heading">
+      <h2 id="date-heading">选择日期</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-date" aria-label="关闭日期选择"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <div class="picker-toolbar">
+      <button type="button" id="picker-jump" class="month-label" aria-label="跳转到年月" aria-controls="date-jump" aria-expanded="false">
+        <span id="picker-month" aria-live="polite"></span><span class="chevron down" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="icon-button" id="picker-previous" aria-label="上个月"><span class="chevron previous" aria-hidden="true"></span></button>
+      <button type="button" class="icon-button" id="picker-next" aria-label="下个月"><span class="chevron" aria-hidden="true"></span></button>
+    </div>
+    <form id="date-jump" class="date-jump" hidden>
+      <label for="jump-year">年份</label>
+      <label for="jump-month">月份</label>
+      <input id="jump-year" type="number" inputmode="numeric" min="1" max="9999" step="1" required>
+      <select id="jump-month"></select>
+      <button type="submit" class="button secondary">跳转</button>
+    </form>
+    <div class="calendar-week" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+    <div id="picker-days" class="calendar-days" role="group" aria-label="选择日记日期"></div>
+    <div class="picker-footer">
+      <div class="date-shortcuts">
+        <button type="button" id="picker-today" class="text-button">今天</button>
+        <button type="button" id="picker-yesterday" class="text-button">昨天</button>
+      </div>
+      <span class="calendar-key">有日记</span>
+    </div>
+    <p id="merge-error" class="dialog-error" role="alert" hidden></p>
+    <div id="picker-confirmation" class="picker-confirmation" hidden>
+      <span id="picker-target" aria-live="polite"></span>
+      <button type="button" id="confirm-date" class="button primary">确认加入</button>
+    </div>
   </dialog>
 
   <dialog id="edit-dialog" aria-labelledby="edit-heading">
@@ -149,11 +196,13 @@
     </form>
   </dialog>
 
-  <div id="toast" class="toast" role="status" hidden>
-    <span id="toast-message"></span>
+  <div id="toast" class="toast" hidden>
+    <span class="toast-icon" aria-hidden="true"></span>
+    <span id="toast-message" role="status"></span>
+    <button type="button" id="view-toast" hidden>查看</button>
     <button type="button" id="undo-merge" hidden>撤销</button>
     <button type="button" id="restore-toast" hidden>恢复</button>
-    <button type="button" id="close-toast" aria-label="关闭提示">×</button>
+    <button type="button" id="close-toast" class="icon-button" aria-label="关闭提示"><span class="icon icon-close" aria-hidden="true"></span></button>
   </div>
 </body>
 </html>

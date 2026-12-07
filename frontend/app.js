@@ -1,5 +1,8 @@
 import { Call, Events } from "/wails/runtime.js";
-import { changeNoteTab, nodGoblin, pressButton, turnDiary, turnMonth } from "./diary-motion.js";
+import {
+  changeNoteTab, confirmSave, markCalendarDay, openWorkspace, pressButton, revealPane,
+  revealToast, setUpCover, turnDiary, turnMonth,
+} from "./diary-motion.js";
 import { animateMerge, animateNotes, cancelNoteMotion, captureNotes } from "./note-motion.js";
 
 const $ = (id) => document.getElementById(id);
@@ -10,10 +13,14 @@ const call = (method, ...args) =>
 const title = $("diary-title");
 const body = $("diary-body");
 const noteInput = $("note-text");
-const mergeDialog = $("merge-dialog");
+const composeDialog = $("compose-dialog");
+const dateDialog = $("date-dialog");
 const editDialog = $("edit-dialog");
 const searchDialog = $("search-dialog");
 const searchInput = $("search-input");
+const noteMenu = $("note-menu");
+const notesSheet = $("notes-sheet");
+const mobileLayout = matchMedia("(max-width: 760px)");
 const dateFormatter = new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" });
 const weekdayFormatter = new Intl.DateTimeFormat("zh-CN", { weekday: "long" });
 const timeFormatter = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -28,7 +35,14 @@ const selected = new Set();
 const noteTabs = { pending: "pending-tab", archived: "archived-tab", trash: "trash-tab" };
 const notesPreference = "daybook.notes-open";
 const noteDraftKey = "daybook.note-draft";
+let notesOpen = readLocal(notesPreference) !== "closed";
+let mobileNotesOpen = false;
+let focusMode = false;
 let noteView = "pending";
+let batchMode = false;
+let pickerMonth;
+let pickerDate = "";
+let mergeIDs = [];
 let editingNote = "";
 let toastAction = null;
 let searchHits = [];
@@ -79,26 +93,73 @@ function updateBook(data) {
   book = { notes: data.notes ?? [], diaries: data.diaries ?? [] };
 }
 
-function renderCalendar() {
-  $("month-label").textContent = calendarFormatter.format(visibleMonth);
-  const start = new Date(visibleMonth);
-  start.setDate(1 - ((start.getDay() + 6) % 7));
+function renderCalendar(focusDate) {
+  $("sidebar-month").textContent = calendarFormatter.format(visibleMonth);
+  renderCalendarDays($("calendar-days"), visibleMonth, activeDate, focusDate);
+  updateMonthButtons(visibleMonth, "previous-month", "next-month");
+}
+
+function renderCalendarDays(grid, month, selectedDate, focusDate) {
+  const hadFocus = grid.contains(document.activeElement);
+  const wanted = focusDate || (hadFocus ? document.activeElement.dataset.date : selectedDate || activeDate);
+  const monthKey = dateKey(month);
+  const start = new Date(month);
+  const leadingDays = (start.getDay() + 6) % 7;
+  start.setDate(1 - leadingDays);
+  const last = new Date(month);
+  last.setMonth(last.getMonth() + 1, 0);
+  const cellCount = Math.ceil((leadingDays + last.getDate()) / 7) * 7;
   const written = new Set(book.diaries.map((diary) => diary.date));
+  const current = today();
   const days = [];
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < cellCount; i++) {
     const key = dateKey(start);
     const button = el("button", "day", String(start.getDate()));
     button.type = "button";
+    button.tabIndex = -1;
+    button.disabled = start.getFullYear() < 1 || start.getFullYear() > 9999;
     button.dataset.date = key;
-    button.classList.toggle("outside", start.getMonth() !== visibleMonth.getMonth());
+    button.classList.toggle("outside", start.getMonth() !== month.getMonth());
     button.classList.toggle("has-diary", written.has(key));
-    button.setAttribute("aria-label", calendarDayLabel(start, written.has(key)));
-    button.setAttribute("aria-pressed", String(key === activeDate));
-    if (key === today()) button.classList.add("current");
+    button.setAttribute("aria-label", calendarDayLabel(start, written.has(key)) + "，" + weekdayFormatter.format(start));
+    button.setAttribute("aria-pressed", String(key === selectedDate));
+    if (key === current) {
+      button.classList.add("current");
+      button.setAttribute("aria-current", "date");
+    }
     days.push(button);
     start.setDate(start.getDate() + 1);
   }
-  $("calendar-days").replaceChildren(...days);
+  const tabStop = days.find((day) => day.dataset.date === wanted && !day.disabled)
+    ?? days.find((day) => day.dataset.date === monthKey);
+  tabStop.tabIndex = 0;
+  grid.replaceChildren(...days);
+  if (focusDate || hadFocus) tabStop.focus({ preventScroll: true });
+}
+
+function updateMonthButtons(month, previousID, nextID) {
+  $(previousID).disabled = month.getFullYear() === 1 && month.getMonth() === 0;
+  $(nextID).disabled = month.getFullYear() === 9999 && month.getMonth() === 11;
+}
+
+function monthStart(date) {
+  const month = fromKey(date);
+  month.setDate(1);
+  return month;
+}
+
+function inDateRange(key) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) && key >= "0001-01-01";
+}
+
+function navigateCalendar(event, onMove) {
+  const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+  const step = steps[event.key];
+  const date = event.target.dataset.date;
+  if (!step || !date || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  const target = offsetDate(date, step);
+  if (inDateRange(target)) onMove(target);
 }
 
 function calendarDayLabel(date, hasDiary) {
@@ -126,26 +187,34 @@ function renderDiary(date) {
   if (date !== previousDate) cancelNoteMotion();
   activeDate = date;
   const current = fromKey(date);
-  visibleMonth = new Date(current);
-  visibleMonth.setDate(1);
+  visibleMonth = monthStart(date);
   savedDiary = diaryFor(date);
   title.value = savedDiary.title;
   body.value = savedDiary.body;
   $("banner-weekday").textContent = current.getFullYear() + " 年 · " + weekdayFormatter.format(current);
   $("banner-date").textContent = dateFormatter.format(current);
   $("today-tag").hidden = date !== today();
+  if (toastAction?.type === "merge") $("view-toast").hidden = toastAction.date === date;
   body.placeholder = date === today() ? "今天想记下什么？" : "那天发生了什么？";
-  $("save-state").textContent = loaded ? (savedDiary.title || savedDiary.body ? "已保存" : "空白日记") : "正在打开…";
+  const hasDiary = savedDiary.title.trim() || savedDiary.body.trim();
+  setSaveState(hasDiary ? "saved" : "idle", loaded ? (hasDiary ? "已保存" : "自动保存") : "正在打开…");
   renderCharacterCount();
   renderCalendar();
   renderRecent();
   renderNotes();
   if (loaded && date !== previousDate) turnDiary(date > previousDate);
-  if (loaded && visibleMonth.getTime() !== previousMonth) turnMonth(visibleMonth.getTime() > previousMonth);
+  if (loaded && visibleMonth.getTime() !== previousMonth) {
+    turnMonth($("calendar-days"), visibleMonth.getTime() > previousMonth);
+  }
 }
 
 function renderCharacterCount() {
   $("character-count").textContent = [...body.value.replace(/\s/g, "")].length + " 字";
+}
+
+function setSaveState(state, message) {
+  $("save-diary").dataset.state = state;
+  $("save-state").textContent = message;
 }
 
 function noteTime(value) {
@@ -172,7 +241,13 @@ function renderNotes() {
   const list = $("note-list");
   const previousScroll = list.dataset.view === noteView ? list.scrollTop : 0;
   list.dataset.view = noteView;
-  $("pending-count").textContent = book.notes.filter((note) => viewForNote(note) === "pending").length;
+  const pendingCount = book.notes.filter((note) => viewForNote(note) === "pending").length;
+  $("pending-count").textContent = pendingCount;
+  $("pending-count").setAttribute("aria-label", pendingCount + " 条待整理");
+  if (!pendingCount) {
+    batchMode = false;
+    selected.clear();
+  }
   for (const [name, id] of Object.entries(noteTabs)) {
     $(id).setAttribute("aria-pressed", String(name === noteView));
   }
@@ -181,7 +256,7 @@ function renderNotes() {
     const card = el("article", "note-card");
     card.dataset.noteId = note.id;
     const header = el("div", "note-header");
-    if (noteView === "pending") {
+    if (batchMode) {
       const checkbox = el("input", "note-checkbox");
       checkbox.type = "checkbox";
       checkbox.dataset.note = note.id;
@@ -192,18 +267,22 @@ function renderNotes() {
     const recorded = el("time", "note-time", noteTime(note.createdAt));
     recorded.dateTime = note.createdAt;
     header.append(recorded);
+    if (noteView !== "trash" && !batchMode) {
+      const more = noteButton("", "more", "更多操作");
+      more.classList.add("icon-button");
+      more.setAttribute("aria-label", "更多随手记操作");
+      more.setAttribute("aria-controls", "note-menu");
+      header.append(more);
+    }
     card.append(header, el("p", "note-content", note.text));
+    if (batchMode) return card;
     const actions = el("div", "note-actions");
     if (noteView === "trash") {
       actions.append(noteButton("恢复", "restore"));
+    } else if (noteView === "pending") {
+      const target = dateFormatter.format(fromKey(activeDate));
+      actions.append(noteButton("加入本篇", "attach", "加入 " + target + " 的日记"));
     } else {
-      if (noteView === "pending") {
-        const target = dateFormatter.format(fromKey(activeDate));
-        actions.append(noteButton("加入本篇", "attach", "加入 " + target + " 的日记"));
-      }
-      actions.append(noteButton("编辑", "edit"), noteButton("移到回收站", "trash"));
-    }
-    if (noteView === "archived") {
       const link = el("button", "archive-link", "查看 " + dateFormatter.format(fromKey(note.diaryDate)) + " 日记 ↗");
       link.type = "button";
       link.dataset.date = note.diaryDate;
@@ -215,15 +294,20 @@ function renderNotes() {
   if (!cards.length) {
     const empty = el("div", "notes-empty");
     const messages = {
-      pending: ["还没有待整理的随手记", "写下一句后，就可以把它加入打开的日记。"],
-      archived: ["还没有已整理的随手记", "加入日记的原记录会留在这里。"],
-      trash: ["回收站是空的", "移到这里的随手记可以恢复。"],
+      pending: "没有待整理的随手记",
+      archived: "没有已整理的随手记",
+      trash: "回收站是空的",
     };
-    empty.append(
-      el("span", "empty-icon"),
-      el("strong", "", messages[noteView][0]),
-      el("p", "", messages[noteView][1]),
-    );
+    const icon = el("span", "empty-icon");
+    icon.setAttribute("aria-hidden", "true");
+    icon.append(el("span", "icon icon-book"));
+    empty.append(icon, el("strong", "", messages[noteView]));
+    if (noteView === "pending") {
+      const compose = noteButton("写一条", "compose");
+      compose.classList.add("button", "secondary");
+      compose.setAttribute("aria-haspopup", "dialog");
+      empty.append(compose);
+    }
     cards.push(empty);
   }
   list.replaceChildren(...cards);
@@ -238,16 +322,27 @@ function updateControls() {
   noteInput.readOnly = unavailable;
   $("save-note").disabled = unavailable || !noteInput.value.trim();
   $("save-diary").disabled = unavailable;
-  const canMerge = noteView === "pending" && selected.size > 0 && !unavailable;
+  const pendingCount = Number($("pending-count").textContent);
+  const editingBatch = noteView === "pending" && batchMode;
+  const canMerge = editingBatch && selected.size > 0 && !unavailable;
   $("open-merge").disabled = !canMerge;
   $("choose-merge-date").disabled = !canMerge;
+  $("batch-mode").disabled = unavailable;
+  $("select-all-notes").disabled = unavailable;
   $("open-search").disabled = !loaded || closing;
   $("quick-note").disabled = unavailable;
-  $("merge-target").textContent = "加入 " + dateFormatter.format(fromKey(activeDate));
-  $("selection-count").textContent = noteView === "pending"
-    ? (selected.size ? "已选 " + selected.size + " 条" : "勾选可批量加入")
-    : (noteView === "trash" ? "可恢复到原位置" : "已整理的原记录");
-  $("merge-controls").hidden = noteView !== "pending";
+  $("pick-date").disabled = unavailable;
+  $("month-label").disabled = unavailable;
+  $("previous-day").disabled = unavailable || activeDate === "0001-01-01";
+  $("next-day").disabled = unavailable || activeDate === "9999-12-31";
+  $("confirm-date").disabled = unavailable || !pickerDate;
+  $("notes-target").textContent = "加入本篇 · " + dateFormatter.format(fromKey(activeDate));
+  $("note-list-toolbar").hidden = noteView !== "pending" || pendingCount === 0;
+  $("batch-mode").textContent = editingBatch ? "取消多选" : "多选";
+  $("batch-mode").setAttribute("aria-pressed", String(editingBatch));
+  $("merge-controls").hidden = !editingBatch;
+  $("selection-count").textContent = selected.size ? "已选 " + selected.size + " 条" : "请选择随手记";
+  $("select-all-notes").textContent = selected.size === pendingCount ? "取消全选" : "全选";
 }
 
 function enqueue(action) {
@@ -262,19 +357,20 @@ async function flushDiary() {
   const newTitle = title.value;
   const newBody = body.value;
   if (newTitle === savedDiary.title && newBody === savedDiary.body) return;
-  $("save-state").textContent = "正在保存…";
+  setSaveState("saving", "正在保存…");
   let diary;
   try {
     diary = await call("SaveDiary", date, newTitle, newBody);
   } catch (error) {
-    $("save-state").textContent = "保存失败";
+    setSaveState("error", "保存失败 · 点击重试");
     throw error;
   }
   savedDiary = diary;
   book.diaries = book.diaries.filter((entry) => entry.date !== date);
   if (diary.title.trim() || diary.body.trim()) book.diaries.push(diary);
   const changedDuringSave = title.value !== newTitle || body.value !== newBody;
-  $("save-state").textContent = changedDuringSave ? "待保存" : "已保存";
+  setSaveState(changedDuringSave ? "pending" : "saved", changedDuringSave ? "待保存" : "已保存");
+  if (!changedDuringSave) confirmSave();
   renderCalendar();
   renderRecent();
 }
@@ -282,7 +378,7 @@ async function flushDiary() {
 function scheduleSave() {
   renderCharacterCount();
   const changed = title.value !== savedDiary.title || body.value !== savedDiary.body;
-  $("save-state").textContent = changed ? "待保存" : "已保存";
+  setSaveState(changed ? "pending" : "saved", changed ? "待保存" : "已保存");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => enqueue(flushDiary).catch(showError), 450);
 }
@@ -305,6 +401,7 @@ async function runAction(action) {
 }
 
 function openDate(date, restoreCalendarFocus = false) {
+  if (!inDateRange(date)) return;
   if (date === activeDate && visibleMonth.getMonth() === fromKey(date).getMonth()
     && visibleMonth.getFullYear() === fromKey(date).getFullYear()) return;
   runAction(() => {
@@ -315,21 +412,27 @@ function openDate(date, restoreCalendarFocus = false) {
   });
 }
 
-function showToast(message, action = null) {
+function showToast(message, action = null, kind = "success") {
   clearTimeout(toastTimer);
   toastAction = action;
+  const toast = $("toast");
+  toast.dataset.kind = kind;
   $("toast-message").textContent = message;
-  $("toast").hidden = false;
+  toast.hidden = false;
   $("undo-merge").hidden = action?.type !== "merge";
   $("restore-toast").hidden = action?.type !== "trash";
+  $("view-toast").hidden = action?.type !== "merge" || action.date === activeDate;
+  revealToast(toast);
   if (!action) toastTimer = setTimeout(hideToast, 6500);
 }
 
 function showError(error) {
   const message = error?.message || String(error);
-  const target = mergeDialog.open ? $("merge-error") : editDialog.open ? $("edit-error") : null;
+  const targets = [[dateDialog, "merge-error"], [editDialog, "edit-error"], [composeDialog, "compose-error"]];
+  const openDialog = targets.find(([dialog]) => dialog.open);
+  const target = openDialog ? $(openDialog[1]) : null;
   if (!target) {
-    showToast(message);
+    showToast(message, null, "error");
     return;
   }
   target.textContent = message;
@@ -345,6 +448,7 @@ function selectNoteTab(view) {
   const previous = noteView;
   if (previous !== view) {
     selected.clear();
+    batchMode = false;
     cancelNoteMotion();
   }
   noteView = view;
@@ -373,19 +477,57 @@ function writeLocal(key, value) {
 }
 
 function setNotesOpen(open) {
-  const pane = $("notes-pane");
-  const hidden = !open;
-  if (pane.hidden !== hidden) cancelNoteMotion();
-  pane.inert = hidden;
-  pane.hidden = hidden;
-  $("toggle-notes").setAttribute("aria-expanded", String(open));
-  writeLocal(notesPreference, open ? "open" : "closed");
+  if (mobileLayout.matches) {
+    mobileNotesOpen = open;
+  } else {
+    notesOpen = open;
+    writeLocal(notesPreference, open ? "open" : "closed");
+  }
+  updateLayout();
 }
 
-function focusQuickNote() {
+function updateLayout() {
+  const pane = $("notes-pane");
+  const mobile = mobileLayout.matches;
+  const hidden = mobile ? !mobileNotesOpen : !notesOpen || focusMode;
+  const host = mobile ? notesSheet : $("workspace");
+  const opening = !hidden && (pane.hidden || pane.parentElement !== host);
+  if (pane.hidden !== hidden || pane.parentElement !== host) {
+    cancelNoteMotion();
+    if (noteMenu.matches(":popover-open")) noteMenu.hidePopover();
+  }
+  if (pane.parentElement !== host) host.append(pane);
+  pane.inert = hidden;
+  pane.hidden = hidden;
+  if (mobile && !hidden) {
+    if (!notesSheet.open) {
+      notesSheet.append($("toast"));
+      notesSheet.showModal();
+    }
+  } else if (notesSheet.open) {
+    notesSheet.close();
+    document.body.append($("toast"));
+  }
+  if (loaded && opening) revealPane(pane, mobile);
+  $("toggle-notes").setAttribute("aria-expanded", String(!hidden));
+  $("workspace").toggleAttribute("data-focus", focusMode && !mobile);
+  $("focus-mode").setAttribute("aria-pressed", String(focusMode));
+  $("focus-label").textContent = focusMode ? "退出专注" : "专注";
+}
+
+function setFocusMode(enabled) {
+  focusMode = enabled;
+  updateLayout();
+  if (enabled && loaded) body.focus();
+  if (!enabled && !mobileLayout.matches) revealPane(document.querySelector(".sidebar"));
+}
+
+function openComposer() {
   if (busy || closing || !loaded) return;
-  setNotesOpen(true);
-  selectNoteTab("pending");
+  if (!composeDialog.open) {
+    $("compose-error").hidden = true;
+    composeDialog.showModal();
+  }
   noteInput.focus();
 }
 
@@ -399,15 +541,77 @@ async function applyNoteChange(method, ...args) {
 function attachNotes(date, ids) {
   return runAction(async () => {
     const before = await applyNoteChange("MergeNotes", date, ids);
-    if (mergeDialog.open) mergeDialog.close();
+    if (dateDialog.open) dateDialog.close();
     for (const id of ids) selected.delete(id);
-    renderDiary(date);
-    body.scrollTop = body.scrollHeight;
+    if (batchMode && selected.size === 0) batchMode = false;
+    if (date === activeDate) {
+      renderDiary(date);
+      body.scrollTop = body.scrollHeight;
+    } else {
+      renderCalendar();
+      renderRecent();
+      renderNotes();
+    }
     animateNotes(before, { kind: "merge", ids });
-    animateMerge(before, ids);
-    nodGoblin();
+    if (date === activeDate) animateMerge(before, ids);
     showToast("已将 " + ids.length + " 条随手记加入 " + dateFormatter.format(fromKey(date)), { type: "merge", date, ids });
   });
+}
+
+function openDatePicker({ ids = [], month = monthStart(activeDate), jump = false } = {}) {
+  if (!loaded || busy || closing) return;
+  mergeIDs = ids;
+  pickerMonth = new Date(month);
+  pickerDate = ids.length ? "" : activeDate;
+  $("date-heading").textContent = ids.length ? "加入哪天的日记？" : "选择日期";
+  $("picker-confirmation").hidden = ids.length === 0;
+  $("merge-error").hidden = true;
+  toggleDateJump(false);
+  renderDatePicker();
+  dateDialog.showModal();
+  if (jump) toggleDateJump(true);
+  else $("picker-days").querySelector('[tabindex="0"]').focus();
+}
+
+function toggleDateJump(open) {
+  $("date-jump").hidden = !open;
+  $("picker-jump").setAttribute("aria-expanded", String(open));
+  if (open) {
+    $("jump-year").value = pickerMonth.getFullYear();
+    $("jump-month").value = pickerMonth.getMonth();
+    $("jump-year").select();
+    $("jump-year").focus();
+  }
+}
+
+function renderDatePicker(focusDate) {
+  const month = calendarFormatter.format(pickerMonth);
+  $("picker-month").textContent = month;
+  $("picker-jump").setAttribute("aria-label", month + "，跳转到年月");
+  renderCalendarDays($("picker-days"), pickerMonth, pickerDate, focusDate);
+  updateMonthButtons(pickerMonth, "picker-previous", "picker-next");
+  $("picker-target").textContent = pickerDate
+    ? mergeIDs.length + " 条随手记 → " + calendarDayLabel(fromKey(pickerDate), false)
+    : "请选择日期";
+  $("confirm-date").disabled = !pickerDate || busy || closing;
+}
+
+function selectPickerDate(date) {
+  if (busy || closing) return;
+  if (mergeIDs.length) {
+    pickerDate = date;
+    pickerMonth = monthStart(date);
+    $("merge-error").hidden = true;
+    renderDatePicker(date);
+    markCalendarDay($("picker-days").querySelector('.day[aria-pressed="true"]'));
+    return;
+  }
+  dateDialog.close();
+  openDate(date);
+}
+
+function chooseMergeDate(ids) {
+  if (ids.length) openDatePicker({ ids });
 }
 
 function trashNote(id) {
@@ -526,6 +730,7 @@ function openSearchResult(index) {
   searchDialog.close();
   runAction(() => {
     if (item.type === "diary") {
+      if (mobileNotesOpen) setNotesOpen(false);
       renderDiary(item.date);
       body.focus();
       return;
@@ -563,11 +768,36 @@ $("save-diary").addEventListener("click", () => runAction(() => {}));
 $("today").addEventListener("click", () => openDate(today()));
 $("previous-day").addEventListener("click", () => openDate(offsetDate(activeDate, -1)));
 $("next-day").addEventListener("click", () => openDate(offsetDate(activeDate, 1)));
-$("quick-note").addEventListener("click", focusQuickNote);
-$("toggle-notes").addEventListener("click", () => setNotesOpen($("notes-pane").hidden));
-$("close-notes").addEventListener("click", () => {
+$("pick-date").addEventListener("click", () => openDatePicker());
+$("month-label").addEventListener("click", () => openDatePicker({ month: visibleMonth, jump: true }));
+$("quick-note").addEventListener("click", openComposer);
+$("close-compose").addEventListener("click", () => composeDialog.close());
+$("focus-mode").addEventListener("click", () => setFocusMode(!focusMode));
+$("toggle-notes").addEventListener("click", () => {
+  if (mobileLayout.matches) {
+    setNotesOpen(!mobileNotesOpen);
+  } else if (focusMode) {
+    focusMode = false;
+    setNotesOpen(true);
+  } else {
+    setNotesOpen(!notesOpen);
+  }
+});
+function closeNotes() {
   setNotesOpen(false);
   $("toggle-notes").focus();
+}
+$("close-notes").addEventListener("click", closeNotes);
+notesSheet.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeNotes();
+});
+notesSheet.addEventListener("click", (event) => {
+  if (event.target === notesSheet) closeNotes();
+});
+mobileLayout.addEventListener("change", () => {
+  mobileNotesOpen = false;
+  updateLayout();
 });
 $("open-search").addEventListener("click", openSearch);
 $("close-search").addEventListener("click", () => searchDialog.close());
@@ -593,18 +823,39 @@ for (const [id, delta] of [["previous-month", -1], ["next-month", 1]]) {
   $(id).addEventListener("click", () => {
     visibleMonth.setMonth(visibleMonth.getMonth() + delta);
     renderCalendar();
-    turnMonth(delta > 0);
+    turnMonth($("calendar-days"), delta > 0);
   });
 }
 for (const id of ["calendar-days", "recent-diaries", "note-list"]) {
   $(id).addEventListener("click", (event) => {
     const button = event.target.closest("button[data-date]");
-    if (button) openDate(button.dataset.date, id === "calendar-days");
+    if (!button) return;
+    if (id === "note-list" && mobileNotesOpen) setNotesOpen(false);
+    openDate(button.dataset.date, id === "calendar-days");
   });
 }
+$("calendar-days").addEventListener("keydown", (event) => navigateCalendar(event, (date) => {
+  visibleMonth = monthStart(date);
+  renderCalendar(date);
+}));
 for (const [view, id] of Object.entries(noteTabs)) {
   $(id).addEventListener("click", () => selectNoteTab(view));
 }
+$("batch-mode").addEventListener("click", () => {
+  batchMode = !batchMode;
+  selected.clear();
+  renderNotes();
+});
+$("select-all-notes").addEventListener("click", () => {
+  const boxes = [...$("note-list").querySelectorAll("input[data-note]")];
+  const check = selected.size !== boxes.length;
+  selected.clear();
+  for (const box of boxes) {
+    box.checked = check;
+    if (check) selected.add(box.dataset.note);
+  }
+  updateControls();
+});
 $("note-list").addEventListener("change", (event) => {
   const checkbox = event.target.closest("input[data-note]");
   if (!checkbox) return;
@@ -615,18 +866,39 @@ $("note-list").addEventListener("change", (event) => {
 $("note-list").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-note-action]");
   if (!button || busy || closing || !loaded) return;
-  const id = button.closest("[data-note-id]").dataset.noteId;
   const action = button.dataset.noteAction;
+  if (action === "compose") {
+    openComposer();
+    return;
+  }
+  const id = button.closest("[data-note-id]").dataset.noteId;
   if (action === "attach") {
     attachNotes(activeDate, [id]);
+  } else if (action === "restore") {
+    restoreNote(id);
+  } else if (action === "more") {
+    noteMenu.dataset.noteId = id;
+    noteMenu.querySelector('[data-menu-action="date"]').hidden = noteView !== "pending";
+    const anchor = button.getBoundingClientRect();
+    noteMenu.showPopover({ source: button });
+    noteMenu.style.left = Math.max(8, anchor.right - noteMenu.offsetWidth) + "px";
+    noteMenu.style.top = (anchor.bottom + noteMenu.offsetHeight + 8 <= innerHeight
+      ? anchor.bottom + 4 : anchor.top - noteMenu.offsetHeight - 4) + "px";
+    noteMenu.querySelector("button:not([hidden])").focus();
+  }
+});
+noteMenu.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-menu-action]");
+  if (!button || busy || closing || !loaded) return;
+  const id = noteMenu.dataset.noteId;
+  const action = button.dataset.menuAction;
+  noteMenu.hidePopover();
+  if (action === "date") {
+    chooseMergeDate([id]);
     return;
   }
   if (action === "trash") {
     trashNote(id);
-    return;
-  }
-  if (action === "restore") {
-    restoreNote(id);
     return;
   }
   const note = book.notes.find((entry) => entry.id === id);
@@ -640,14 +912,18 @@ $("note-list").addEventListener("click", (event) => {
 $("note-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (!noteInput.value.trim()) return;
+  $("compose-error").hidden = true;
   runAction(async () => {
     const before = await applyNoteChange("AddNote", noteInput.value);
     noteInput.value = "";
     writeLocal(noteDraftKey, "");
-    selectNoteTab("pending");
-    $("note-list").scrollTop = 0;
-    animateNotes(before, { kind: "add", ids: [book.notes.at(-1).id] });
-    noteInput.focus();
+    composeDialog.close();
+    if (noteView === "pending") $("note-list").scrollTop = 0;
+    renderNotes();
+    if (noteView === "pending") {
+      animateNotes(before, { kind: "add", ids: [book.notes.at(-1).id] });
+    }
+    if (!toastAction) showToast("已保存随手记");
   });
 });
 $("edit-form").addEventListener("submit", (event) => {
@@ -664,19 +940,43 @@ $("edit-form").addEventListener("submit", (event) => {
 $("cancel-edit").addEventListener("click", () => editDialog.close());
 
 $("open-merge").addEventListener("click", () => attachNotes(activeDate, [...selected]));
-$("choose-merge-date").addEventListener("click", () => {
-  $("merge-error").hidden = true;
-  $("merge-description").textContent = selected.size + " 条随手记将按记录顺序追加到日记正文。";
-  $("merge-date").value = activeDate;
-  mergeDialog.showModal();
-});
-$("merge-today").addEventListener("click", () => { $("merge-date").value = today(); });
-$("merge-yesterday").addEventListener("click", () => { $("merge-date").value = yesterday(); });
-$("cancel-merge").addEventListener("click", () => mergeDialog.close());
-$("merge-form").addEventListener("submit", (event) => {
+$("choose-merge-date").addEventListener("click", () => chooseMergeDate([...selected]));
+$("close-date").addEventListener("click", () => dateDialog.close());
+$("picker-jump").addEventListener("click", () => toggleDateJump($("date-jump").hidden));
+for (const [id, delta] of [["picker-previous", -1], ["picker-next", 1]]) {
+  $(id).addEventListener("click", () => {
+    pickerMonth.setMonth(pickerMonth.getMonth() + delta);
+    toggleDateJump(false);
+    renderDatePicker();
+    turnMonth($("picker-days"), delta > 0);
+  });
+}
+for (let month = 0; month < 12; month++) {
+  const option = el("option", "", month + 1 + " 月");
+  option.value = month;
+  $("jump-month").append(option);
+}
+$("date-jump").addEventListener("submit", (event) => {
   event.preventDefault();
+  const previousMonth = pickerMonth.getTime();
+  pickerMonth.setFullYear($("jump-year").valueAsNumber, Number($("jump-month").value), 1);
+  toggleDateJump(false);
+  renderDatePicker(dateKey(pickerMonth));
+  if (pickerMonth.getTime() !== previousMonth) turnMonth($("picker-days"), pickerMonth.getTime() > previousMonth);
+});
+$("picker-days").addEventListener("keydown", (event) => navigateCalendar(event, (date) => {
+  pickerMonth = monthStart(date);
+  renderDatePicker(date);
+}));
+$("picker-days").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-date]");
+  if (button && !button.disabled) selectPickerDate(button.dataset.date);
+});
+$("picker-today").addEventListener("click", () => selectPickerDate(today()));
+$("picker-yesterday").addEventListener("click", () => selectPickerDate(yesterday()));
+$("confirm-date").addEventListener("click", () => {
   $("merge-error").hidden = true;
-  attachNotes($("merge-date").value, [...selected]);
+  attachNotes(pickerDate, mergeIDs);
 });
 $("undo-merge").addEventListener("click", () => {
   const action = toastAction;
@@ -696,29 +996,46 @@ $("undo-merge").addEventListener("click", () => {
 $("restore-toast").addEventListener("click", () => {
   if (toastAction?.type === "trash") restoreNote(toastAction.id);
 });
+$("view-toast").addEventListener("click", () => {
+  if (toastAction?.type !== "merge") return;
+  if (mobileNotesOpen) setNotesOpen(false);
+  openDate(toastAction.date);
+});
 $("close-toast").addEventListener("click", hideToast);
 document.addEventListener("keydown", (event) => {
-  if (!event.ctrlKey || event.isComposing || mergeDialog.open || editDialog.open) return;
+  if (event.isComposing || dateDialog.open || editDialog.open || searchDialog.open) return;
+  if (composeDialog.open) {
+    if (event.ctrlKey && event.key === "Enter" && !$("save-note").disabled) {
+      event.preventDefault();
+      pressButton($("save-note"));
+      $("note-form").requestSubmit();
+    }
+    return;
+  }
+  if (noteMenu.matches(":popover-open")) return;
+  if (event.key === "Escape" && focusMode && !mobileLayout.matches) {
+    setFocusMode(false);
+    $("focus-mode").focus();
+    return;
+  }
+  if (!event.ctrlKey || event.altKey || event.metaKey) return;
   const key = event.key.toLowerCase();
-  if (key === "f") {
+  if (key === "f" && event.shiftKey && !mobileLayout.matches) {
+    event.preventDefault();
+    setFocusMode(!focusMode);
+    if (!focusMode) $("focus-mode").focus();
+  } else if (key === "f") {
     event.preventDefault();
     pressButton($("open-search"));
     openSearch();
-    return;
-  }
-  if (searchDialog.open) return;
-  if (key === "n") {
+  } else if (key === "n" && !event.shiftKey) {
     event.preventDefault();
     pressButton($("quick-note"));
-    focusQuickNote();
-  } else if (key === "s") {
+    openComposer();
+  } else if (key === "s" && !event.shiftKey) {
     event.preventDefault();
     pressButton($("save-diary"));
     runAction(() => {});
-  } else if (event.key === "Enter" && document.activeElement === noteInput) {
-    event.preventDefault();
-    pressButton($("save-note"));
-    $("note-form").requestSubmit();
   }
 });
 
@@ -736,7 +1053,8 @@ Events.On("daybook:close", async () => {
   }
 });
 
-setNotesOpen(readLocal(notesPreference) !== "closed");
+setUpCover();
+updateLayout();
 renderDiary(activeDate);
 try {
   updateBook(await call("Load"));
@@ -744,8 +1062,8 @@ try {
   title.disabled = body.disabled = noteInput.disabled = false;
   renderDiary(activeDate);
   await call("FrontendReady");
-  document.querySelector(".shell").classList.add("motion-ready");
+  openWorkspace();
 } catch (error) {
-  $("save-state").textContent = "无法打开日记";
+  setSaveState("error", "无法打开日记");
   showError(error);
 }

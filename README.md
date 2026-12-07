@@ -4,11 +4,15 @@
 
 ## 怎么用
 
-1. 按 Ctrl+N 或点「新建随手记」，光标会直接落在输入框。按 Ctrl+Enter 保存。未提交的随手记草稿会在当前 WebView 配置中保留，重新打开时可以接着写。
-2. 在随手记上点击「加入本篇」，就能追加到当前打开的日记。勾选多条可以按记录顺序批量加入，也可以选其他日期。原记录会进「已整理」，刚加入的内容可以从提示里撤销，直到正文被继续修改。
-3. 用日期旁的箭头或左侧日历翻日记。标题和正文会自动保存，也可以按 Ctrl+S。只想写日记时，可以收起右侧随手记。
+1. 按 Ctrl+N 或点「新建随手记」打开输入框，按 Ctrl+Enter 保存。未提交的随手记草稿会在当前 WebView 配置中保留，下次打开可以继续写。
+2. 点「加入本篇」就能追加到当前日记。也可以从「更多操作」打开日历，选择其他日期后确认加入。点「多选」可以按记录顺序批量加入。整理后可以从提示里撤销，直到对应日记的正文被继续修改。
+3. 点「选日期」打开大日历。带圆点的日期有日记，点日历上的年月可直接跳到目标月份。日期旁的箭头逐天翻页。标题和正文会自动保存，也可以按 Ctrl+S。按 Ctrl+Shift+F 或点「专注」可以收起两侧栏，按 Esc 退出专注。
 4. 按 Ctrl+F 搜索标题、正文和随手记。点击结果或用上下键再按 Enter，可以直接打开日记或定位随手记。
 5. 随手记可移到回收站，也可恢复到原来的待整理或已整理列表。从回收站操作随手记时，已经写进日记的文字会保留下来。
+
+前端在手机宽度下采用单列写作界面，随手记从屏幕底部展开。当前构建脚本生成 Windows 桌面应用。
+
+日期封面随本机时钟切换暖光、蓝调和星夜。系统启用「减少动态效果」时，界面会省略过渡和跟随指针的光晕。
 
 记录默认存放在 `%APPDATA%\GoblinDaybook\daybook.json`。备份时可以先退出程序，再复制这个文件。若要用独立目录试跑，可以在启动前设置 `DAYBOOK_DATA_DIR`。
 
@@ -31,6 +35,36 @@ powershell -ExecutionPolicy Bypass -File .\build\windows\build.ps1
 - `frontend/app.js` 负责界面状态，通过 Wails 运行时调用 Go 服务。
 
 ## 插画
+
+`frontend/assets/blue-hour.jpg`、`frontend/assets/ice-lake-dawn.jpg` 和 `frontend/assets/ice-lake-night.jpg` 由内置 ImageGen 生成后转换为 JPEG。
+
+<details>
+<summary>日期封面生成提示词</summary>
+
+> Generate a premium original cinematic wallpaper for a minimalist desktop journaling app date card. Wide 3:1 banner composition, around 1500x550. No text, no UI, no numbers, no lettering, no logos. Concept: blue-hour quiet at a glacial lake, an elegant single sculptural translucent sapphire-blue ice ridge and distant lilac mountains toward the RIGHT third, their soft bright cyan reflection in dark smooth water, curving slightly from right foreground to midground. A sparse point of pale sunlight or near-white blue glow on right horizon, subtle atmospheric mist. Photographer's realism and clean art direction with a sculptural graphic silhouette and soft volumetric light, saturated cobalt and periwinkle restrained by deep ink navy, subtle luminous highlights. LEFT 45% especially upper and middle left is almost entirely dark smooth navy cobalt sky and its calm gradient, low detail, no mountains on left at all: white text will be placed there. Keep the visual focus right of center and image well-readable if cropped vertically. Flat full bleed rectangular artwork without a frame or border, elegant, quiet, crisp.
+
+</details>
+
+<details>
+<summary>暖光及星夜封面生成提示词</summary>
+
+共用构图
+
+> Create an original wide cinematic photo-realistic editorial wallpaper 3:1 aspect ratio for the date header of a quiet journal. No text, logo, frame, interface, borders or lettering. Full-bleed. Take the viewpoint from the opposite shore of a calm glacial lake. My reference is a composed landscape with a single large sculptural translucent ice slab and jagged ridge at the extreme RIGHT in the foreground, a pointed horizon of distant mountains across the RIGHT half, and a smooth horizontal calm water reflection taking up the bottom 30%. Keep the left half largely quiet and unoccupied, especially upper and mid left where white UI type will be placed.
+
+暖光
+
+> Warm sunrise, honey-peach and blush on the RIGHT, a pale rose sunrise with diffuse light reflected in the iced water, muted dusty pink mountains, near ice pale warm rose mixed with frosted lilac blue. The LEFT third has smoothly graded deep plum and indigo shadows under the sky with no bright features.
+
+星夜
+
+> Deep blue midnight. A faint ribbon of fine mint and lavender aurora very high on the right, a few subtle stars, snowy distant peaks, quiet dark-blue lake with a sapphire and mint reflected glow toward the RIGHT. Near glacier catches the cyan edge-light on the right. The LEFT third is extremely dark navy and smooth with nearly no stars and no bright features.
+
+共用风格
+
+> Photographic realism, very clean composition, beautiful restrained color, sharp highlights and atmospheric distant mountains, strong coherent lighting, crisp panel-scale legibility.
+
+</details>
 
 `frontend/assets/goblin.png` 由内置 ImageGen 生成。
 

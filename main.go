@@ -49,7 +49,7 @@ func main() {
 	})
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "哥布林日记", URL: "/", Width: 1200, Height: 780,
-		MinWidth: 890, MinHeight: 570, BackgroundColour: application.NewRGB(249, 248, 240),
+		MinWidth: 890, MinHeight: 570, BackgroundColour: application.NewRGB(245, 246, 250),
 	})
 	service.closeWindow = func() {
 		closing.Store(true)

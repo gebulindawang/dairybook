@@ -1,15 +1,16 @@
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
 const playing = new Map();
-const easeOut = "cubic-bezier(.2,.72,.24,1)";
+const easeOut = "cubic-bezier(.22,.75,.22,1)";
 
 function motionEnabled() {
   return !reducedMotion.matches && !document.hidden && typeof Element.prototype.animate === "function";
 }
 
-function play(element, frames, duration) {
+function play(element, frames, duration, delay = 0) {
   if (!element || !motionEnabled()) return;
   playing.get(element)?.cancel();
-  const animation = element.animate(frames, { duration, easing: easeOut });
+  const animation = element.animate(frames, { duration, delay, easing: easeOut, fill: "backwards" });
   playing.set(element, animation);
   const release = () => {
     if (playing.get(element) === animation) playing.delete(element);
@@ -30,34 +31,27 @@ document.addEventListener("visibilitychange", () => {
 });
 
 export function turnDiary(forward) {
-  if (!motionEnabled()) return;
   const sign = forward ? 1 : -1;
-  const paper = document.querySelector(".paper");
-  const fold = paper.querySelector(".page-fold");
-  fold.classList.toggle("from-left", !forward);
-  paper.style.transformOrigin = forward ? "left center" : "right center";
-  play(paper, [
-    { transform: "perspective(950px) translateX(" + sign * 9 + "px) rotateY(" + sign * 2.4 + "deg)" },
-    { transform: "none" },
-  ], 245);
-  play(fold, [
-    { opacity: 0, transform: "scale(.09)" },
-    { opacity: .9, transform: "scale(1)", offset: .35 },
-    { opacity: 0, transform: "scale(.02)" },
-  ], 280);
-  play(document.getElementById("banner-date"), [
-    { opacity: .58, transform: "translateX(" + sign * 13 + "px)" },
+  play(document.querySelector(".paper"), [
+    { opacity: .56, transform: "translate(" + sign * 9 + "px, 5px)" },
     { opacity: 1, transform: "none" },
-  ], 205);
-  const day = document.querySelector('.day[aria-pressed="true"]');
-  play(day, [{ scale: ".86" }, { scale: "1.045", offset: .7 }, { scale: "1" }], 200);
+  ], 265);
+  play(document.querySelector(".date-copy"), [
+    { opacity: .52, transform: "translateX(" + sign * 12 + "px)" },
+    { opacity: 1, transform: "none" },
+  ], 255);
+  markCalendarDay(document.querySelector('#calendar-days .day[aria-pressed="true"]'));
 }
 
-export function turnMonth(forward) {
-  play(document.getElementById("calendar-days"), [
-    { opacity: .55, transform: "translateX(" + (forward ? 10 : -10) + "px)" },
+export function markCalendarDay(day) {
+  play(day, [{ scale: ".89" }, { scale: "1.06", offset: .68 }, { scale: "1" }], 230);
+}
+
+export function turnMonth(grid, forward) {
+  play(grid, [
+    { opacity: .46, transform: "translateX(" + (forward ? 12 : -12) + "px)" },
     { opacity: 1, transform: "none" },
-  ], 175);
+  ], 220);
 }
 
 export function changeNoteTab(forward) {
@@ -67,54 +61,82 @@ export function changeNoteTab(forward) {
   ], 165);
 }
 
-export function nodGoblin() {
-  play(document.querySelector(".goblin"), [
-    { transform: "none" },
-    { transform: "translateY(2px) rotate(2.4deg)", offset: .35 },
-    { transform: "translateY(-1px) rotate(-.7deg)", offset: .72 },
-    { transform: "none" },
-  ], 425);
-}
-
 export function pressButton(button) {
   if (!button || button.disabled) return;
-  play(button, [{ scale: ".96" }, { scale: "1" }], 155);
+  play(button, [{ scale: ".94" }, { scale: "1" }], 180);
 }
 
-// The ink stays inside the pressed control, even if a dialog or the pane moves.
-let lastInk;
-document.addEventListener("pointerdown", (event) => {
-  if (!motionEnabled() || !event.isPrimary || event.button !== 0) return;
-  const button = event.target.closest?.("button:enabled");
-  if (!button) return;
-  const rect = button.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
-  if (lastInk) playing.get(lastInk)?.cancel();
-  const clip = document.createElement("span");
-  const ink = document.createElement("span");
-  clip.className = "press-ink-clip";
-  clip.setAttribute("aria-hidden", "true");
-  ink.className = "press-ink";
-  const diameter = Math.min(150, Math.max(rect.width, rect.height) * 1.8);
-  ink.style.width = diameter + "px";
-  ink.style.height = diameter + "px";
-  ink.style.left = (event.clientX - rect.left - diameter / 2) + "px";
-  ink.style.top = (event.clientY - rect.top - diameter / 2) + "px";
-  clip.append(ink);
-  button.append(clip);
-  lastInk = ink;
-  const animation = play(ink, [
-    { transform: "scale(.08)", opacity: .20 },
-    { transform: "scale(.72)", opacity: .12, offset: .55 },
-    { transform: "scale(1)", opacity: 0 },
-  ], 285);
-  const remove = () => {
-    clip.remove();
-    if (lastInk === ink) lastInk = null;
-  };
-  if (animation) animation.finished.then(remove, remove);
-  else remove();
-}, { capture: true, passive: true });
+export function openWorkspace() {
+  play(document.querySelector(".date-copy"), [
+    { opacity: 0, transform: "translateY(8px)" },
+    { opacity: 1, transform: "none" },
+  ], 420);
+  play(document.querySelector(".paper"), [
+    { opacity: .4, transform: "translateY(8px)" },
+    { opacity: 1, transform: "none" },
+  ], 350, 45);
+}
+
+export function revealPane(pane, sheet = false) {
+  play(pane, [
+    { opacity: .35, transform: sheet ? "translateY(18px)" : "translateX(5px)" },
+    { opacity: 1, transform: "none" },
+  ], sheet ? 280 : 260, sheet ? 0 : 35);
+}
+
+export function confirmSave() {
+  play(document.querySelector(".save-indicator"), [
+    { scale: ".75", boxShadow: "0 0 0 0 #28816a55" },
+    { scale: "1.08", boxShadow: "0 0 0 5px #28816a30", offset: .38 },
+    { scale: "1", boxShadow: "0 0 0 8px #28816a00" },
+  ], 510);
+}
+
+export function revealToast(toast) {
+  play(toast, [
+    { opacity: 0, transform: "translateY(7px) scale(.98)" },
+    { opacity: 1, transform: "none" },
+  ], 210);
+}
+
+export function setUpCover() {
+  const cover = document.querySelector(".date-banner");
+  let themeTimer;
+  function updateCover() {
+    const hour = new Date().getHours();
+    const light = hour < 6 || hour >= 20 ? "night" : hour < 16 ? "dawn" : "blue";
+    if (cover.dataset.light !== light) cover.dataset.light = light;
+    clearTimeout(themeTimer);
+    themeTimer = setTimeout(updateCover, 60_000);
+  }
+  updateCover();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) updateCover();
+  });
+
+  let frame;
+  let pointer;
+  function clearLight() {
+    cancelAnimationFrame(frame);
+    frame = undefined;
+    cover.removeAttribute("data-pointer-light");
+  }
+  cover.addEventListener("pointermove", (event) => {
+    if (!finePointer.matches || reducedMotion.matches || event.pointerType !== "mouse") return;
+    pointer = event;
+    if (frame !== undefined) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      const rect = cover.getBoundingClientRect();
+      cover.style.setProperty("--light-x", (pointer.clientX - rect.left) / rect.width * 100 + "%");
+      cover.style.setProperty("--light-y", (pointer.clientY - rect.top) / rect.height * 100 + "%");
+      cover.setAttribute("data-pointer-light", "");
+    });
+  }, { passive: true });
+  cover.addEventListener("pointerleave", clearLight);
+  reducedMotion.addEventListener("change", clearLight);
+  finePointer.addEventListener("change", clearLight);
+}
 
 document.addEventListener("click", (event) => {
   if (event.detail === 0) pressButton(event.target.closest?.("button:enabled"));
