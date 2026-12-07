@@ -280,7 +280,10 @@
   <dialog id="review-dialog" class="review-dialog" aria-labelledby="review-heading">
     <div class="dialog-heading">
       <h2 id="review-heading">月度回顾</h2>
-      <button type="button" class="icon-button dismiss-button" id="close-review" aria-label="关闭月度回顾"><span class="icon icon-close" aria-hidden="true"></span></button>
+      <div class="review-heading-actions">
+        <button type="button" class="text-button" id="open-year-review" aria-haspopup="dialog">年度足迹</button>
+        <button type="button" class="icon-button dismiss-button" id="close-review" aria-label="关闭月度回顾"><span class="icon icon-close" aria-hidden="true"></span></button>
+      </div>
     </div>
     <div class="review-toolbar">
       <h3 id="review-month" aria-live="polite"></h3>
@@ -300,6 +303,28 @@
       <h3 id="review-days-heading">本月记录</h3>
       <p id="review-empty" hidden>这个月还没有记录。</p>
       <div id="review-days" class="review-days"></div>
+    </section>
+  </dialog>
+
+  <dialog id="year-review-dialog" class="review-dialog year-review-dialog" aria-labelledby="year-review-heading">
+    <div class="dialog-heading">
+      <h2 id="year-review-heading">年度足迹</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-year-review" aria-label="关闭年度足迹"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <div class="review-toolbar">
+      <h3 id="review-year" aria-live="polite"></h3>
+      <button type="button" class="text-button" id="review-current-year">今年</button>
+      <button type="button" class="icon-button" id="review-previous-year" aria-label="上一年"><span class="chevron previous" aria-hidden="true"></span></button>
+      <button type="button" class="icon-button" id="review-next-year" aria-label="下一年"><span class="chevron" aria-hidden="true"></span></button>
+    </div>
+    <div class="review-stats">
+      <div><strong id="year-recorded">0</strong><span>记录天数</span></div>
+      <div><strong id="year-streak">0</strong><span>最长连续记录</span></div>
+      <div><strong id="year-characters">0</strong><span>正文字数</span></div>
+    </div>
+    <section aria-labelledby="year-months-heading">
+      <h3 id="year-months-heading">每月记录</h3>
+      <div id="year-months" class="year-months"></div>
     </section>
   </dialog>
 

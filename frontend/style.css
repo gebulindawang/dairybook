@@ -619,6 +619,7 @@ dialog textarea::placeholder { color: var(--muted); }
 .mood-options .mood-option[aria-pressed="true"] { border-color: var(--mood-color); color: var(--mood-color); background: var(--mood-bg); }
 .review-dialog { width: min(526px, calc(100% - 24px)); overscroll-behavior: contain; }
 .review-toolbar { display: flex; align-items: center; gap: 5px; }
+.review-heading-actions { display: flex; align-items: center; gap: 5px; }
 .review-toolbar h3 { margin-right: auto; color: var(--accent); font-size: 15px; }
 .review-dialog section h3 { margin: 15px 0 7px; font-size: 13px; }
 .review-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 9px; }
@@ -635,6 +636,23 @@ dialog textarea::placeholder { color: var(--muted); }
 .review-day-date { font-size: 11px; color: var(--muted); }
 .review-day-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
 .review-day-mood { padding: 3px 5px; border-radius: 5px; color: var(--mood-color); background: var(--mood-bg); font-size: 10px; }
+.year-review-dialog { width: min(590px, calc(100% - 24px)); }
+.year-months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.year-month {
+  display: grid;
+  gap: 5px;
+  min-height: 55px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--panel);
+  text-align: left;
+  font-size: 12px;
+}
+.year-month:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.year-month-count { color: var(--muted); font-size: 11px; }
+.year-month-meter { height: 4px; width: 100%; border-radius: 4px; accent-color: var(--accent); }
 .data-section { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .data-section + .data-section { margin-top: 9px; }
 .data-section h3 { margin-bottom: 4px; font-size: 14px; }
@@ -792,6 +810,8 @@ dialog textarea::placeholder { color: var(--muted); }
   .paper-heading .text-button, .template-options .text-button { min-height: 44px; }
   .review-day, .review-toolbar .icon-button { min-height: 44px; }
   .review-toolbar .icon-button { width: 44px; }
+  .review-heading-actions .text-button, #review-current-year { min-height: 44px; }
+  .year-months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .notes-sheet[open] {
     inset: auto 0 0;
     width: 100%;

@@ -23,6 +23,7 @@ const editDialog = $("edit-dialog");
 const templatesDialog = $("templates-dialog");
 const moodDialog = $("mood-dialog");
 const reviewDialog = $("review-dialog");
+const yearReviewDialog = $("year-review-dialog");
 const dataDialog = $("data-dialog");
 const tagsDialog = $("tags-dialog");
 const readerDialog = $("reader-dialog");
@@ -64,6 +65,7 @@ let batchMode = false;
 let pickerMonth;
 let pickerDate = "";
 let reviewMonth;
+let reviewYear;
 let mergeIDs = [];
 let batchMergeGroups = new Map();
 let editingNote = "";
@@ -1007,6 +1009,59 @@ function renderReview() {
   $("review-days").replaceChildren(...rows);
 }
 
+function openYearReview(year) {
+  if (busy || closing || !loaded) return;
+  reviewYear = year;
+  renderYearReview();
+  yearReviewDialog.showModal();
+}
+
+function yearMonth(year, month) {
+  const date = new Date();
+  date.setFullYear(year, month, 1);
+  date.setHours(12, 0, 0, 0);
+  return date;
+}
+
+function renderYearReview() {
+  const prefix = String(reviewYear).padStart(4, "0") + "-";
+  const diaries = workingDiaries().filter((diary) => diary.date.startsWith(prefix))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const monthCounts = Array(12).fill(0);
+  let longest = 0;
+  let current = 0;
+  let characters = 0;
+  let previous = "";
+  for (const diary of diaries) {
+    monthCounts[fromKey(diary.date).getMonth()]++;
+    current = previous && offsetDate(previous, 1) === diary.date ? current + 1 : 1;
+    longest = Math.max(longest, current);
+    characters += countCharacters(diary.body);
+    previous = diary.date;
+  }
+  $("review-year").textContent = reviewYear + " 年";
+  $("review-previous-year").disabled = reviewYear === 1;
+  $("review-next-year").disabled = reviewYear === 9999;
+  $("review-current-year").disabled = reviewYear === new Date().getFullYear();
+  $("year-recorded").textContent = diaries.length;
+  $("year-streak").textContent = longest;
+  $("year-characters").textContent = characters.toLocaleString("zh-CN");
+  const months = monthCounts.map((count, month) => {
+    const button = el("button", "year-month");
+    button.type = "button";
+    button.dataset.month = month;
+    const last = yearMonth(reviewYear, month);
+    last.setMonth(last.getMonth() + 1, 0);
+    const meter = el("progress", "year-month-meter");
+    meter.max = last.getDate();
+    meter.value = count;
+    meter.setAttribute("aria-hidden", "true");
+    button.append(el("strong", "", month + 1 + " 月"), meter, el("span", "year-month-count", count + " 天"));
+    return button;
+  });
+  $("year-months").replaceChildren(...months);
+}
+
 function trashNote(id) {
   return runAction(async () => {
     const before = await applyNoteChange("TrashNote", id);
@@ -1589,6 +1644,23 @@ $("picker-review").addEventListener("click", () => {
   openReview(pickerMonth);
 });
 $("close-review").addEventListener("click", () => reviewDialog.close());
+$("open-year-review").addEventListener("click", () => {
+  reviewDialog.close();
+  openYearReview(reviewMonth.getFullYear());
+});
+$("close-year-review").addEventListener("click", () => yearReviewDialog.close());
+for (const [id, shift] of [["review-previous-year", -1], ["review-next-year", 1], ["review-current-year", 0]]) {
+  $(id).addEventListener("click", () => {
+    reviewYear = shift ? reviewYear + shift : new Date().getFullYear();
+    renderYearReview();
+  });
+}
+$("year-months").addEventListener("click", (event) => {
+  const month = event.target.closest("button[data-month]");
+  if (!month) return;
+  yearReviewDialog.close();
+  openReview(yearMonth(reviewYear, Number(month.dataset.month)));
+});
 for (const [id, delta] of [["review-previous", -1], ["review-next", 1]]) {
   $(id).addEventListener("click", () => {
     reviewMonth.setMonth(reviewMonth.getMonth() + delta);
@@ -1674,6 +1746,7 @@ const commandPalette = createCommandPalette([
   { name: "选择日记日期", keywords: "日历 date calendar", run: openDatePicker },
   { name: "搜索日记和随手记", shortcut: "Ctrl+F", keywords: "查找 search", run: () => openSearch() },
   { name: "打开月度回顾", keywords: "月份 统计 month", run: () => openReview(monthStart(activeDate)) },
+  { name: "打开年度足迹", keywords: "年份 统计 连续 year", run: () => openYearReview(fromKey(activeDate).getFullYear()) },
   { name: "打开收藏", keywords: "星标 favorites", run: () => openSearch("favorites") },
   { name: "打开往年此日", keywords: "回忆 历史 memories", run: () => openSearch("memories") },
   { name: "阅读当前日记", keywords: "浏览 read", available: () => !$("open-reader").disabled, run: openReader },
