@@ -114,13 +114,20 @@
     <aside class="notes" id="notes-pane" aria-labelledby="notes-heading">
       <header class="notes-toolbar">
         <div class="notes-title"><h2 id="notes-heading">随手记</h2><span id="pending-count" class="note-count" aria-label="0 条待整理">0</span></div>
-        <button type="button" class="icon-button dismiss-button" id="close-notes" aria-label="收起随手记" title="收起随手记"><span class="icon icon-close" aria-hidden="true"></span></button>
+        <div class="notes-toolbar-actions">
+          <button type="button" class="icon-button" id="toggle-note-filter" aria-label="筛选随手记" aria-controls="note-filter" aria-expanded="false" title="筛选随手记"><span class="icon icon-search" aria-hidden="true"></span></button>
+          <button type="button" class="icon-button dismiss-button" id="close-notes" aria-label="收起随手记" title="收起随手记"><span class="icon icon-close" aria-hidden="true"></span></button>
+        </div>
       </header>
 
       <div class="note-filters" role="group" aria-label="随手记筛选">
         <button type="button" id="pending-tab" aria-pressed="true">待整理</button>
         <button type="button" id="archived-tab" aria-pressed="false">已整理</button>
         <button type="button" id="trash-tab" aria-pressed="false">回收站</button>
+      </div>
+      <div id="note-filter" class="note-filter" hidden>
+        <input type="search" id="note-query" aria-label="筛选当前随手记列表" placeholder="筛选当前列表" autocomplete="off" spellcheck="false">
+        <span id="note-filter-summary" role="status"></span>
       </div>
       <div class="note-list-toolbar" id="note-list-toolbar" hidden>
         <span id="notes-target"></span>

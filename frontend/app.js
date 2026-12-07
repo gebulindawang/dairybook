@@ -16,6 +16,7 @@ const call = (method, ...args) =>
 const title = $("diary-title");
 const body = $("diary-body");
 const noteInput = $("note-text");
+const noteQuery = $("note-query");
 const composeDialog = $("compose-dialog");
 const dateDialog = $("date-dialog");
 const batchMergeDialog = $("batch-merge-dialog");
@@ -62,6 +63,7 @@ let mobileNotesOpen = false;
 let focusMode = false;
 let noteView = "pending";
 let batchMode = false;
+let visibleNoteCount = 0;
 let pickerMonth;
 let pickerDate = "";
 let reviewMonth;
@@ -327,7 +329,17 @@ function renderNotes() {
   for (const [name, id] of Object.entries(noteTabs)) {
     $(id).setAttribute("aria-pressed", String(name === noteView));
   }
-  const notes = book.notes.filter((note) => viewForNote(note) === noteView).reverse();
+  const terms = noteFilterTerms();
+  const notes = book.notes.filter((note) => viewForNote(note) === noteView && noteMatches(note.text, terms)).reverse();
+  visibleNoteCount = notes.length;
+  $("note-filter-summary").textContent = terms.length ? notes.length + " 条" : "";
+  if (batchMode) {
+    const visible = new Set(notes.map((note) => note.id));
+    for (const id of selected) {
+      if (!visible.has(id)) selected.delete(id);
+    }
+    if (!notes.length) batchMode = false;
+  }
   if (noteView === "pending") notes.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   const cards = notes.map((note) => {
     const card = el("article", "note-card");
@@ -382,8 +394,8 @@ function renderNotes() {
     const icon = el("span", "empty-icon");
     icon.setAttribute("aria-hidden", "true");
     icon.append(el("span", "icon icon-book"));
-    empty.append(icon, el("strong", "", messages[noteView]));
-    if (noteView === "pending") {
+    empty.append(icon, el("strong", "", terms.length ? "没有匹配的随手记" : messages[noteView]));
+    if (noteView === "pending" && !terms.length) {
       const compose = noteButton("写一条", "compose");
       compose.classList.add("button", "secondary");
       compose.setAttribute("aria-haspopup", "dialog");
@@ -396,6 +408,28 @@ function renderNotes() {
   updateControls();
 }
 
+function noteFilterTerms() {
+  return noteQuery.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function noteMatches(text, terms) {
+  if (!terms.length) return true;
+  const search = text.toLocaleLowerCase();
+  return terms.every((term) => search.includes(term));
+}
+
+function setNoteFilter(open) {
+  $("note-filter").hidden = !open;
+  $("toggle-note-filter").setAttribute("aria-expanded", String(open));
+  if (open) {
+    noteQuery.focus();
+  } else {
+    noteQuery.value = "";
+    renderNotes();
+    $("toggle-note-filter").focus();
+  }
+}
+
 function updateControls() {
   const unavailable = busy || closing || !loaded;
   title.readOnly = unavailable;
@@ -403,7 +437,6 @@ function updateControls() {
   noteInput.readOnly = unavailable;
   $("save-note").disabled = unavailable || !noteInput.value.trim();
   $("save-diary").disabled = unavailable;
-  const pendingCount = Number($("pending-count").textContent);
   const editingBatch = noteView === "pending" && batchMode;
   const canMerge = editingBatch && selected.size > 0 && !unavailable;
   $("open-merge").disabled = !canMerge;
@@ -434,12 +467,12 @@ function updateControls() {
   $("next-day").disabled = unavailable || activeDate === "9999-12-31";
   $("confirm-date").disabled = unavailable || !pickerDate;
   $("notes-target").textContent = "加入本篇 · " + dateFormatter.format(fromKey(activeDate));
-  $("note-list-toolbar").hidden = noteView !== "pending" || pendingCount === 0;
+  $("note-list-toolbar").hidden = noteView !== "pending" || visibleNoteCount === 0;
   $("batch-mode").textContent = editingBatch ? "取消多选" : "多选";
   $("batch-mode").setAttribute("aria-pressed", String(editingBatch));
   $("merge-controls").hidden = !editingBatch;
   $("selection-count").textContent = selected.size ? "已选 " + selected.size + " 条" : "请选择随手记";
-  $("select-all-notes").textContent = selected.size === pendingCount ? "取消全选" : "全选";
+  $("select-all-notes").textContent = selected.size === visibleNoteCount ? "取消全选" : "全选";
 }
 
 function updateFavoriteButton() {
@@ -1240,6 +1273,7 @@ function openSearchResult(index) {
     }
     if (focusMode && !mobileLayout.matches) setFocusMode(false);
     setNotesOpen(true);
+    if (!noteMatches(item.content, noteFilterTerms())) noteQuery.value = "";
     selectNoteTab(item.view);
     const card = [...$("note-list").children].find((node) => node.dataset.noteId === item.id);
     if (!card) return;
@@ -1309,6 +1343,17 @@ function closeNotes() {
   $("toggle-notes").focus();
 }
 $("close-notes").addEventListener("click", closeNotes);
+$("toggle-note-filter").addEventListener("click", () => setNoteFilter($("note-filter").hidden));
+noteQuery.addEventListener("input", () => {
+  $("note-list").scrollTop = 0;
+  renderNotes();
+});
+noteQuery.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.isComposing) return;
+  event.preventDefault();
+  event.stopPropagation();
+  setNoteFilter(false);
+});
 notesSheet.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeNotes();

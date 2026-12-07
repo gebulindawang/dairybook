@@ -463,6 +463,8 @@ kbd { font: inherit; }
   box-shadow: var(--shadow);
 }
 .notes-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px 10px 17px; }
+.notes-toolbar-actions { display: flex; align-items: center; gap: 4px; }
+.notes-toolbar-actions [aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .notes-title { display: flex; align-items: center; gap: 8px; }
 .notes-toolbar h2 { font-size: 17px; }
 .note-count { min-width: 21px; padding: 3px 5px; border-radius: 20px; text-align: center; color: var(--accent-ink); background: var(--accent-soft); font-size: 10px; font-weight: 700; }
@@ -470,6 +472,9 @@ kbd { font: inherit; }
 .note-filters button { padding: 6px 1px; border: 0; border-radius: 7px; color: var(--ink-muted); background: transparent; font-size: 11px; white-space: nowrap; }
 .note-filters button:hover { background: var(--panel); }
 .note-filters button[aria-pressed="true"] { color: var(--accent-ink); background: var(--surface); font-weight: 700; box-shadow: 0 1px 4px #27326320; }
+.note-filter { display: flex; align-items: center; gap: 6px; margin: 8px 13px 0; }
+.note-filter input { flex: 1; min-width: 0; padding: 5px 7px; border: 1px solid var(--edge); border-radius: 7px; background: var(--surface); font-size: 12px; }
+.note-filter span { color: var(--muted); white-space: nowrap; font-size: 10px; }
 .note-list-toolbar, .merge-summary { display: flex; align-items: center; justify-content: space-between; gap: 3px; font-size: 11px; color: var(--muted); }
 .note-list-toolbar { margin: 9px 13px 0; padding-left: 3px; }
 .note-list-toolbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -832,6 +837,7 @@ dialog textarea::placeholder { color: var(--muted); }
   .note-filters button, .note-actions button, .note-list-toolbar .text-button, .merge-bar button { min-height: 42px; }
   .note-more { width: 42px; height: 42px; }
   .note-menu button { min-height: 44px; }
+  .note-filter input { min-height: 40px; font-size: 16px; }
   dialog { max-height: calc(100dvh - 22px); }
   .compose-dialog, .search-dialog { margin-top: max(16px, env(safe-area-inset-top)); }
   .compose-dialog .button, .dialog-actions .button, .picker-footer button, .picker-confirmation button, .date-jump .button { min-height: 44px; }
