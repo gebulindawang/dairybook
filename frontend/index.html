@@ -92,9 +92,12 @@
             <div id="diary-tags" class="tag-list" aria-label="日记标签" hidden></div>
             <textarea id="diary-body" class="diary-body" aria-label="日记正文" placeholder="今天想记下什么？" spellcheck="false" disabled></textarea>
             <div class="paper-footer">
-              <button type="button" id="save-diary" class="save-button" aria-label="立即保存日记" aria-keyshortcuts="Control+S" title="立即保存 (Ctrl+S)" disabled>
-                <span class="save-indicator" aria-hidden="true"></span><span id="save-state" class="save-state" role="status">正在打开…</span>
-              </button>
+              <div class="paper-status">
+                <button type="button" id="save-diary" class="save-button" aria-label="立即保存日记" aria-keyshortcuts="Control+S" title="立即保存 (Ctrl+S)" disabled>
+                  <span class="save-indicator" aria-hidden="true"></span><span id="save-state" class="save-state" role="status">正在打开…</span>
+                </button>
+                <button type="button" id="timer-badge" class="text-button timer-badge" aria-haspopup="dialog" title="打开写作计时" hidden></button>
+              </div>
               <div class="paper-actions">
                 <button type="button" class="text-button read-diary" id="open-reader" aria-haspopup="dialog" disabled>阅读</button>
                 <button type="button" class="text-button read-diary" id="open-history" aria-haspopup="dialog" disabled>版本</button>
@@ -345,6 +348,7 @@
     </section>
     <div class="data-actions data-commands">
       <button type="button" class="button secondary" id="settings-commands" aria-haspopup="dialog">快捷操作</button>
+      <button type="button" class="button secondary" id="settings-timer" aria-haspopup="dialog">写作计时</button>
     </div>
     <p id="data-error" class="dialog-error" role="alert" hidden></p>
   </dialog>
@@ -404,6 +408,25 @@
     <p id="history-error" class="dialog-error" role="alert" hidden></p>
     <div class="dialog-actions">
       <button type="button" class="button primary" id="restore-version" hidden>恢复所选版本</button>
+    </div>
+  </dialog>
+
+  <dialog id="timer-dialog" class="timer-dialog" aria-labelledby="timer-heading">
+    <div class="dialog-heading">
+      <h2 id="timer-heading">写作计时</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-timer" aria-label="关闭计时窗口"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <div class="appearance-options timer-options" role="group" aria-label="选择计时时长">
+      <button type="button" class="button secondary" data-timer-minutes="5" aria-pressed="false">5 分钟</button>
+      <button type="button" class="button secondary" data-timer-minutes="15" aria-pressed="true">15 分钟</button>
+      <button type="button" class="button secondary" data-timer-minutes="25" aria-pressed="false">25 分钟</button>
+    </div>
+    <output id="timer-display" class="timer-display" aria-label="剩余时间" aria-live="off">15:00</output>
+    <progress id="timer-progress" class="timer-progress" aria-label="计时进度" max="900" value="0"></progress>
+    <div id="timer-status" class="timer-status" role="status"></div>
+    <div class="dialog-actions">
+      <button type="button" id="reset-timer" class="button secondary" disabled>重置</button>
+      <button type="button" id="toggle-timer" class="button primary">开始计时</button>
     </div>
   </dialog>
 

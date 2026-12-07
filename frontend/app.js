@@ -1,5 +1,6 @@
 import { Call, Events } from "/wails/runtime.js";
 import { createCommandPalette } from "./command-palette.js";
+import { createWritingTimer } from "./writing-timer.js";
 import {
   changeNoteTab, confirmSave, markCalendarDay, openWorkspace, pressButton, revealPane,
   revealToast, setUpCover, turnDiary, turnMonth,
@@ -1620,6 +1621,7 @@ $("history-toast").addEventListener("click", () => {
   openHistory(toastAction.date);
 });
 $("close-toast").addEventListener("click", hideToast);
+const openTimer = createWritingTimer();
 const commandPalette = createCommandPalette([
   { name: "新建随手记", shortcut: "Ctrl+N", keywords: "便签 quick note", run: openComposer },
   { name: "回到今天", keywords: "日期 today", run: () => openDate(today()) },
@@ -1631,6 +1633,7 @@ const commandPalette = createCommandPalette([
   { name: "阅读当前日记", keywords: "浏览 read", available: () => !$("open-reader").disabled, run: openReader },
   { name: "查看日记版本", keywords: "历史 快照 恢复 version", run: () => $("open-history").click() },
   { name: "打开写作模板", keywords: "提纲 template", run: () => $("open-templates").click() },
+  { name: "打开写作计时", keywords: "倒计时 timer", run: openTimer },
   { name: "打开日记设置", keywords: "外观 主题 备份 导出 settings", run: () => $("open-data").click() },
   { name: "切换专注模式", shortcut: "Ctrl+Shift+F", keywords: "写作 focus", available: () => !mobileLayout.matches, run: () => setFocusMode(!focusMode) },
   { name: "立即保存", shortcut: "Ctrl+S", keywords: "存档 save", run: () => runAction(() => {}) },
@@ -1644,6 +1647,10 @@ $("open-commands").addEventListener("click", openCommands);
 $("settings-commands").addEventListener("click", () => {
   dataDialog.close();
   openCommands();
+});
+$("settings-timer").addEventListener("click", () => {
+  dataDialog.close();
+  openTimer();
 });
 document.addEventListener("keydown", (event) => {
   if (event.isComposing || document.querySelector("dialog[open]:not(#notes-sheet, #compose-dialog)")) return;
