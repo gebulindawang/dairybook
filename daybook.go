@@ -48,9 +48,11 @@ type DiaryService struct {
 	data           Daybook
 	loadError      error
 	lastMerge      *noteMerge
+	pendingImport  *backupImport
 	frontendReady  atomic.Bool
 	closeWindow    func()
 	chooseSavePath func(filename, extension string) (string, error)
+	chooseBackup   func() (string, error)
 }
 
 func openDaybook(path string) *DiaryService {
@@ -170,9 +172,7 @@ func (s *DiaryService) SetDiaryMood(date, mood string) (Diary, error) {
 	if err := validateDate(date); err != nil {
 		return Diary{}, err
 	}
-	switch mood {
-	case "", "bright", "calm", "okay", "low", "tense":
-	default:
+	if mood != "" && diaryMoodLabels[mood] == "" {
 		return Diary{}, errors.New("请选择有效的心情")
 	}
 	var diary Diary

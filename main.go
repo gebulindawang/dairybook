@@ -58,11 +58,15 @@ func main() {
 			Filters:  []application.FileFilter{{DisplayName: extension + " 文件", Pattern: "*." + extension}},
 			Window:   window,
 		}).PromptForSingleSelection()
-		// Wails' Windows file dialog returns an internal error when dismissed.
-		if err != nil && err.Error() == "cancelled by user" {
-			return "", nil
-		}
-		return path, err
+		return fileDialogResult(path, err)
+	}
+	service.chooseBackup = func() (string, error) {
+		path, err := app.Dialog.OpenFile().
+			SetTitle("选择哥布林日记备份").
+			AttachToWindow(window).
+			AddFilter("JSON 备份", "*.json").
+			PromptForSingleSelection()
+		return fileDialogResult(path, err)
 	}
 	service.closeWindow = func() {
 		closing.Store(true)
@@ -77,4 +81,12 @@ func main() {
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func fileDialogResult(path string, err error) (string, error) {
+	// Wails' Windows file dialog returns an internal error when dismissed.
+	if err != nil && err.Error() == "cancelled by user" {
+		return "", nil
+	}
+	return path, err
 }

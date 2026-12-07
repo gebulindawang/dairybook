@@ -94,7 +94,7 @@ func markdownDiaries(diaries []Diary) string {
 			result.WriteString(" · " + title)
 		}
 		result.WriteString("\n\n")
-		if mood := exportMoodNames[diary.Mood]; mood != "" {
+		if mood := diaryMoodLabels[diary.Mood]; mood != "" {
 			result.WriteString("心情 · " + mood + "\n\n")
 		}
 		if diary.Favorite {
@@ -110,7 +110,7 @@ func markdownDiaries(diaries []Diary) string {
 	return result.String()
 }
 
-var exportMoodNames = map[string]string{
+var diaryMoodLabels = map[string]string{
 	"bright": "开心",
 	"calm":   "平静",
 	"okay":   "一般",

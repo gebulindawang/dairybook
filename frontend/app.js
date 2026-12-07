@@ -58,6 +58,7 @@ let reviewMonth;
 let mergeIDs = [];
 let editingNote = "";
 let toastAction = null;
+let backupPreview;
 let templateIndex = 0;
 let searchScope = "all";
 let searchHits = [];
@@ -430,6 +431,23 @@ function updateExportControls() {
   $("export-current").disabled = unavailable || !current;
   $("export-all").disabled = unavailable || !(current || book.diaries.some((diary) => diary.date !== activeDate));
   $("export-backup").disabled = unavailable;
+  $("preview-import").disabled = unavailable;
+  $("apply-import").disabled = unavailable || !backupPreview || !(backupPreview.diaries || backupPreview.notes);
+  $("cancel-import").disabled = unavailable;
+}
+
+function renderBackupPreview() {
+  $("import-preview").hidden = !backupPreview;
+  if (backupPreview) {
+    const { diaries, notes, skippedDiary, skippedNotes, unlinkedNotes } = backupPreview;
+    const lines = [
+      "新增 " + diaries + " 篇日记、" + notes + " 条随手记",
+      "跳过 " + skippedDiary + " 篇已有日记、" + skippedNotes + " 条已有随手记",
+    ];
+    if (unlinkedNotes) lines.push(unlinkedNotes + " 条随手记将解除与冲突日记的关联");
+    $("import-summary").textContent = lines.join("\n");
+  }
+  updateExportControls();
 }
 
 function enqueue(action) {
@@ -1049,8 +1067,9 @@ $("open-mood").addEventListener("click", () => {
 $("close-mood").addEventListener("click", () => moodDialog.close());
 $("clear-mood").addEventListener("click", () => saveMood(""));
 $("open-data").addEventListener("click", () => {
+  backupPreview = undefined;
   $("data-error").hidden = true;
-  updateExportControls();
+  renderBackupPreview();
   dataDialog.showModal();
 });
 $("close-data").addEventListener("click", () => dataDialog.close());
@@ -1066,6 +1085,27 @@ function exportData(method, message, ...args) {
 $("export-current").addEventListener("click", () => exportData("ExportMarkdown", "已导出 Markdown", activeDate));
 $("export-all").addEventListener("click", () => exportData("ExportMarkdown", "已导出 Markdown", ""));
 $("export-backup").addEventListener("click", () => exportData("ExportBackup", "已保存完整备份"));
+$("preview-import").addEventListener("click", () => runAction(async () => {
+  backupPreview = undefined;
+  renderBackupPreview();
+  $("data-error").hidden = true;
+  backupPreview = await call("PreviewBackupImport");
+  renderBackupPreview();
+}));
+$("cancel-import").addEventListener("click", () => {
+  backupPreview = undefined;
+  $("data-error").hidden = true;
+  renderBackupPreview();
+});
+$("apply-import").addEventListener("click", () => runAction(async () => {
+  if (!backupPreview) return;
+  $("data-error").hidden = true;
+  updateBook(await call("ImportBackup", backupPreview.id));
+  backupPreview = undefined;
+  dataDialog.close();
+  renderDiary(activeDate);
+  showToast("备份已合并");
+}));
 $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
 searchInput.addEventListener("keydown", (event) => {
