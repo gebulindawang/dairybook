@@ -66,6 +66,7 @@
               <div class="date-meta">
                 <p id="banner-weekday" class="banner-weekday"></p>
                 <span id="today-tag" class="today-tag" hidden>今天</span>
+                <button type="button" class="memory-button" id="open-memories" aria-haspopup="dialog" hidden>往年此日</button>
               </div>
               <h1 id="banner-date" class="banner-date" aria-live="polite"></h1>
             </div>
@@ -154,6 +155,7 @@
     <div class="search-filters" role="group" aria-label="搜索范围">
       <button type="button" class="text-button" id="search-all" aria-pressed="true">全部</button>
       <button type="button" class="text-button" id="search-favorites" aria-pressed="false">收藏</button>
+      <button type="button" class="text-button" id="search-memories" aria-pressed="false">往年此日</button>
     </div>
     <div id="search-results" class="search-results" aria-label="搜索结果"></div>
     <div id="search-summary" class="search-summary" role="status" aria-live="polite"></div>

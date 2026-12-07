@@ -268,6 +268,9 @@ kbd { font: inherit; }
 .date-meta { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
 .banner-weekday { font-size: 12px; font-weight: 600; color: #e2e8ff; }
 .today-tag { padding: 3px 6px; border: 1px solid #ffffff42; background: #ffffff24; border-radius: 5px; font-size: 10px; font-weight: 650; }
+.memory-button { padding: 5px 8px; border: 1px solid #ffffff52; border-radius: 7px; color: #fff; background: #17274fbd; font-size: 11px; white-space: nowrap; }
+.memory-button:hover { background: #354d83; }
+.memory-button:focus-visible { outline-color: #fff; }
 .banner-date { font-size: clamp(35px, 4.6vw, 61px); font-weight: 700; letter-spacing: -.055em; line-height: 1.12; text-shadow: 0 2px 18px #070e2f45; }
 .date-stepper { display: flex; gap: 5px; margin: 0 -4px 2px 8px; }
 .date-step {
@@ -577,6 +580,7 @@ dialog textarea::placeholder { color: #66718a; }
   .banner-date { font-size: clamp(35px, 9vw, 49px); }
   .date-stepper { justify-content: flex-end; margin: 0; }
   .date-step { width: 44px; height: 44px; }
+  .memory-button { min-height: 34px; }
   .date-picker-trigger { width: auto; }
   .paper { min-height: 318px; padding: 20px 16px 9px; }
   .diary-body { margin-top: 10px; font-size: 16px; field-sizing: content; }

@@ -187,6 +187,15 @@ function renderRecent() {
     return button;
   });
   $("recent-diaries").replaceChildren(...(items.length ? items : [el("p", "recent-empty", "写过的日记会出现在这里")]));
+  const memoryCount = pastDiaries().length;
+  const memory = $("open-memories");
+  memory.hidden = memoryCount === 0;
+  memory.setAttribute("aria-label", "往年此日，" + memoryCount + " 篇日记");
+}
+
+function pastDiaries() {
+  const day = activeDate.slice(5);
+  return book.diaries.filter((diary) => diary.date < activeDate && diary.date.slice(5) === day);
 }
 
 function renderDiary(date) {
@@ -339,6 +348,7 @@ function updateControls() {
   $("select-all-notes").disabled = unavailable;
   $("open-search").disabled = !loaded || closing;
   $("open-favorites").disabled = !loaded || closing;
+  $("open-memories").disabled = !loaded || closing;
   updateFavoriteButton();
   $("quick-note").disabled = unavailable;
   $("pick-date").disabled = unavailable;
@@ -656,10 +666,11 @@ function searchTerms() {
 
 function searchItems(terms) {
   const favorites = searchScope === "favorites";
-  if (!terms.length && !favorites) return [];
+  const memories = searchScope === "memories";
+  if (!terms.length && searchScope === "all") return [];
   const draft = { ...savedDiary, date: activeDate, title: title.value, body: body.value };
-  const diaries = book.diaries.filter((diary) => diary.date !== activeDate);
-  if (draft.title.trim() || draft.body.trim()) diaries.push(draft);
+  const diaries = memories ? pastDiaries() : book.diaries.filter((diary) => diary.date !== activeDate);
+  if (!memories && (draft.title.trim() || draft.body.trim())) diaries.push(draft);
   const items = diaries.filter((diary) => !favorites || diary.favorite).map((diary) => ({
     type: "diary",
     date: diary.date,
@@ -668,7 +679,7 @@ function searchItems(terms) {
     content: diary.body,
     favorite: diary.favorite,
   }));
-  for (const note of favorites ? [] : book.notes) {
+  for (const note of searchScope === "all" ? book.notes : []) {
     const view = viewForNote(note);
     if (view === "trash") continue;
     const created = new Date(note.createdAt);
@@ -717,13 +728,11 @@ function renderSearch() {
   const matches = searchItems(terms);
   searchHits = matches.slice(0, 50);
   searchSelection = -1;
-  const favorites = searchScope === "favorites";
-  $("search-all").setAttribute("aria-pressed", String(!favorites));
-  $("search-favorites").setAttribute("aria-pressed", String(favorites));
-  $("search-summary").textContent = !terms.length && !favorites
-    ? "输入关键词后，可用方向键选择，按 Enter 打开"
-    : !matches.length ? (terms.length ? "没有匹配的记录" : "还没有收藏的日记")
-      : matches.length > searchHits.length ? "显示 " + matches.length + " 条结果中的前 50 条" : "找到 " + matches.length + " 条记录";
+  const context = searchScope === "memories" ? dateFormatter.format(fromKey(activeDate)) : "";
+  $("search-all").setAttribute("aria-pressed", String(searchScope === "all"));
+  $("search-favorites").setAttribute("aria-pressed", String(searchScope === "favorites"));
+  $("search-memories").setAttribute("aria-pressed", String(searchScope === "memories"));
+  $("search-summary").textContent = searchSummary(terms, matches.length, context);
   const escapedTerms = terms.map((term) => term.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&"));
   const pattern = terms.length ? new RegExp("(" + escapedTerms.join("|") + ")", "giu") : null;
   const rows = searchHits.map((item, index) => {
@@ -742,10 +751,20 @@ function renderSearch() {
   $("search-results").replaceChildren(...rows);
 }
 
+function searchSummary(terms, count, context) {
+  if (!terms.length && searchScope === "all") return "输入关键词后，可用方向键选择，按 Enter 打开";
+  if (!count) {
+    if (terms.length) return "没有匹配的记录";
+    return context ? "往年的 " + context + " 没有日记" : "还没有收藏的日记";
+  }
+  if (count > searchHits.length) return "显示 " + count + " 条结果中的前 50 条";
+  return context ? "往年的 " + context + " · " + count + " 篇日记" : "找到 " + count + " 条记录";
+}
+
 function openSearch(scope = "all") {
   if (closing || !loaded) return;
   searchScope = scope;
-  if (scope === "favorites") searchInput.value = "";
+  if (scope !== "all") searchInput.value = "";
   if (!searchDialog.open) searchDialog.showModal();
   renderSearch();
   searchInput.focus();
@@ -829,7 +848,8 @@ mobileLayout.addEventListener("change", () => {
 });
 $("open-search").addEventListener("click", () => openSearch());
 $("open-favorites").addEventListener("click", () => openSearch("favorites"));
-for (const [id, scope] of [["search-all", "all"], ["search-favorites", "favorites"]]) {
+$("open-memories").addEventListener("click", () => openSearch("memories"));
+for (const [id, scope] of [["search-all", "all"], ["search-favorites", "favorites"], ["search-memories", "memories"]]) {
   $(id).addEventListener("click", () => {
     searchScope = scope;
     renderSearch();
