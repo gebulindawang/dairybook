@@ -43,13 +43,14 @@ type noteMerge struct {
 }
 
 type DiaryService struct {
-	mu            sync.Mutex
-	path          string
-	data          Daybook
-	loadError     error
-	lastMerge     *noteMerge
-	frontendReady atomic.Bool
-	closeWindow   func()
+	mu             sync.Mutex
+	path           string
+	data           Daybook
+	loadError      error
+	lastMerge      *noteMerge
+	frontendReady  atomic.Bool
+	closeWindow    func()
+	chooseSavePath func(filename, extension string) (string, error)
 }
 
 func openDaybook(path string) *DiaryService {
@@ -289,6 +290,14 @@ func (s *DiaryService) persist(next Daybook) error {
 }
 
 func writeDaybook(path string, data Daybook) error {
+	return writeAtomically(path, func(file *os.File) error {
+		encoder := json.NewEncoder(file)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(data)
+	})
+}
+
+func writeAtomically(path string, write func(*os.File) error) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -298,9 +307,7 @@ func writeDaybook(path string, data Daybook) error {
 		return err
 	}
 	defer os.Remove(file.Name())
-	encoder := json.NewEncoder(file)
-	encoder.SetIndent("", "  ")
-	writeErr := encoder.Encode(data)
+	writeErr := write(file)
 	if writeErr == nil {
 		writeErr = file.Sync()
 	}

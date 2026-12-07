@@ -48,7 +48,9 @@ kbd { font: inherit; }
   min-width: 0;
   z-index: 2;
 }
-.brand { display: flex; align-items: center; gap: 10px; min-width: 157px; font-weight: 700; white-space: nowrap; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 157px; min-height: 44px; padding: 0; border: 0; border-radius: 9px; color: inherit; background: transparent; text-align: left; font-weight: 700; white-space: nowrap; }
+.brand .chevron { flex: none; color: var(--muted); }
+.brand:hover .chevron { color: var(--accent); }
 .brand-icon {
   width: 34px;
   height: 34px;
@@ -553,6 +555,9 @@ dialog textarea::placeholder { color: #66718a; }
 .review-day-date { font-size: 11px; color: var(--muted); }
 .review-day-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
 .review-day-mood { padding: 3px 5px; border-radius: 5px; color: var(--mood-color); background: var(--mood-bg); font-size: 10px; }
+.data-section { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #f9faff; }
+.data-section h3 { margin-bottom: 4px; font-size: 14px; }
+.data-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .template-preview {
   margin: 12px 0 0;
   padding: 14px;
@@ -614,6 +619,7 @@ dialog textarea::placeholder { color: #66718a; }
     padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
   }
   .brand { min-width: auto; flex: 1; gap: 7px; font-size: 13px; }
+  .brand .chevron { display: none; }
   .brand-icon { width: 30px; height: 30px; }
   .search-trigger, #toggle-notes { width: 44px; min-height: 44px; padding: 0; justify-content: center; flex: none; }
   .search-trigger > span:nth-child(2), .search-trigger kbd, #toggle-notes > span:last-child, #focus-mode, .dialog-hint { display: none; }
@@ -637,6 +643,7 @@ dialog textarea::placeholder { color: #66718a; }
   .save-button { min-height: 36px; }
   .favorite-diary, .search-filters .text-button { min-height: 44px; }
   .mood-button, .mood-option { min-height: 44px; }
+  .data-actions .button { min-height: 44px; }
   .paper-actions { gap: 4px; }
   .paper-heading .text-button, .template-options .text-button { min-height: 44px; }
   .review-day, .review-toolbar .icon-button { min-height: 44px; }

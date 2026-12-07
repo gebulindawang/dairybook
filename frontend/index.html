@@ -13,10 +13,11 @@
 <body>
   <div class="shell" id="workspace">
     <header class="app-bar">
-      <div class="brand">
+      <button type="button" class="brand" id="open-data" aria-label="日记数据" aria-haspopup="dialog" title="日记数据" disabled>
         <span class="brand-icon" aria-hidden="true"><i class="icon icon-book"></i></span>
         <span>哥布林日记</span>
-      </div>
+        <span class="chevron down" aria-hidden="true"></span>
+      </button>
       <button type="button" class="search-trigger" id="open-search" aria-label="搜索日记和随手记" aria-keyshortcuts="Control+F" aria-haspopup="dialog">
         <span class="icon icon-search" aria-hidden="true"></span><span>搜索日记和随手记</span><kbd>Ctrl F</kbd>
       </button>
@@ -264,6 +265,22 @@
       <p id="review-empty" hidden>这个月还没有记录。</p>
       <div id="review-days" class="review-days"></div>
     </section>
+  </dialog>
+
+  <dialog id="data-dialog" class="data-dialog" aria-labelledby="data-heading">
+    <div class="dialog-heading">
+      <h2 id="data-heading">日记数据</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-data" aria-label="关闭日记数据"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <section class="data-section" aria-labelledby="export-heading">
+      <h3 id="export-heading">导出 Markdown</h3>
+      <p>生成可以在其他编辑器打开的日记文件。</p>
+      <div class="data-actions">
+        <button type="button" class="button primary" id="export-current">导出这篇</button>
+        <button type="button" class="button secondary" id="export-all">导出全部日记</button>
+      </div>
+    </section>
+    <p id="data-error" class="dialog-error" role="alert" hidden></p>
   </dialog>
 
   <div id="toast" class="toast" hidden>

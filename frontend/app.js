@@ -19,6 +19,7 @@ const editDialog = $("edit-dialog");
 const templatesDialog = $("templates-dialog");
 const moodDialog = $("mood-dialog");
 const reviewDialog = $("review-dialog");
+const dataDialog = $("data-dialog");
 const searchDialog = $("search-dialog");
 const searchInput = $("search-input");
 const noteMenu = $("note-menu");
@@ -389,6 +390,8 @@ function updateControls() {
   $("open-templates").disabled = unavailable;
   $("open-mood").disabled = unavailable;
   $("open-review").disabled = unavailable;
+  $("open-data").disabled = unavailable;
+  if (dataDialog.open) updateExportControls();
   updateMoodButton();
   updateFavoriteButton();
   $("quick-note").disabled = unavailable;
@@ -419,6 +422,13 @@ function updateMoodButton() {
   button.dataset.mood = mood ? savedDiary.mood : "";
   button.setAttribute("aria-label", mood ? "心情，" + mood : "记录心情");
   $("mood-label").textContent = mood || "心情";
+}
+
+function updateExportControls() {
+  const unavailable = busy || closing || !loaded;
+  const current = title.value.trim() || body.value.trim() || savedDiary.mood;
+  $("export-current").disabled = unavailable || !current;
+  $("export-all").disabled = unavailable || !(current || book.diaries.some((diary) => diary.date !== activeDate));
 }
 
 function enqueue(action) {
@@ -528,7 +538,10 @@ function showToast(message, action = null, kind = "success") {
 
 function showError(error) {
   const message = error?.message || String(error);
-  const targets = [[dateDialog, "merge-error"], [editDialog, "edit-error"], [composeDialog, "compose-error"], [moodDialog, "mood-error"]];
+  const targets = [
+    [dateDialog, "merge-error"], [editDialog, "edit-error"], [composeDialog, "compose-error"],
+    [moodDialog, "mood-error"], [dataDialog, "data-error"],
+  ];
   const openDialog = targets.find(([dialog]) => dialog.open);
   const target = openDialog ? $(openDialog[1]) : null;
   if (!target) {
@@ -1034,6 +1047,21 @@ $("open-mood").addEventListener("click", () => {
 });
 $("close-mood").addEventListener("click", () => moodDialog.close());
 $("clear-mood").addEventListener("click", () => saveMood(""));
+$("open-data").addEventListener("click", () => {
+  $("data-error").hidden = true;
+  updateExportControls();
+  dataDialog.showModal();
+});
+$("close-data").addEventListener("click", () => dataDialog.close());
+for (const [id, date] of [["export-current", () => activeDate], ["export-all", () => ""]]) {
+  $(id).addEventListener("click", () => runAction(async () => {
+    $("data-error").hidden = true;
+    if (await call("ExportMarkdown", date())) {
+      dataDialog.close();
+      showToast("已导出 Markdown");
+    }
+  }));
+}
 $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
 searchInput.addEventListener("keydown", (event) => {
@@ -1256,7 +1284,7 @@ $("view-toast").addEventListener("click", () => {
 });
 $("close-toast").addEventListener("click", hideToast);
 document.addEventListener("keydown", (event) => {
-  if (event.isComposing || dateDialog.open || editDialog.open || searchDialog.open || templatesDialog.open || moodDialog.open || reviewDialog.open) return;
+  if (event.isComposing || document.querySelector("dialog[open]:not(#notes-sheet, #compose-dialog)")) return;
   if (composeDialog.open) {
     if (event.ctrlKey && event.key === "Enter" && !$("save-note").disabled) {
       event.preventDefault();

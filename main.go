@@ -51,6 +51,19 @@ func main() {
 		Title: "哥布林日记", URL: "/", Width: 1200, Height: 780,
 		MinWidth: 890, MinHeight: 570, BackgroundColour: application.NewRGB(245, 246, 250),
 	})
+	service.chooseSavePath = func(filename, extension string) (string, error) {
+		path, err := app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
+			Title:    "导出哥布林日记",
+			Filename: filename,
+			Filters:  []application.FileFilter{{DisplayName: extension + " 文件", Pattern: "*." + extension}},
+			Window:   window,
+		}).PromptForSingleSelection()
+		// Wails' Windows file dialog returns an internal error when dismissed.
+		if err != nil && err.Error() == "cancelled by user" {
+			return "", nil
+		}
+		return path, err
+	}
 	service.closeWindow = func() {
 		closing.Store(true)
 		window.Close()
