@@ -478,6 +478,7 @@ kbd { font: inherit; }
 .note-list-toolbar, .merge-summary { display: flex; align-items: center; justify-content: space-between; gap: 3px; font-size: 11px; color: var(--muted); }
 .note-list-toolbar { margin: 9px 13px 0; padding-left: 3px; }
 .note-list-toolbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#batch-mode { margin-left: auto; }
 .note-list {
   flex: 1;
   min-height: 0;
@@ -522,6 +523,10 @@ kbd { font: inherit; }
 .merge-summary { margin-bottom: 5px; padding-left: 3px; }
 .merge-actions { display: flex; gap: 6px; }
 .merge-actions .button { flex: 1; padding-inline: 5px; }
+.batch-trash-actions { display: flex; justify-content: flex-end; margin-top: 4px; }
+.batch-trash-button { color: var(--danger); }
+.batch-trash-button:hover { background: var(--danger-bg); }
+.batch-trash-button:disabled { opacity: .45; background: transparent; }
 .batch-merge-dates { display: grid; gap: 4px; max-height: 36vh; margin: 10px 0 0; padding: 0; list-style: none; overflow: auto; }
 .batch-merge-dates li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 7px; background: var(--subtle); font-size: 12px; }
 

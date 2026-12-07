@@ -137,8 +137,7 @@ func (s *DiaryService) EditNote(id, text string) (Daybook, error) {
 }
 
 func (s *DiaryService) TrashNote(id string) (Daybook, error) {
-	now := time.Now()
-	return s.setNoteTrashedAt(id, &now)
+	return s.TrashNotes([]string{id})
 }
 
 func (s *DiaryService) SetNotePinned(id string, pinned bool) (Daybook, error) {
@@ -157,18 +156,39 @@ func (s *DiaryService) SetNotePinned(id string, pinned bool) (Daybook, error) {
 }
 
 func (s *DiaryService) RestoreNote(id string) (Daybook, error) {
-	return s.setNoteTrashedAt(id, nil)
+	return s.RestoreNotes([]string{id})
 }
 
-func (s *DiaryService) setNoteTrashedAt(id string, timestamp *time.Time) (Daybook, error) {
+func (s *DiaryService) TrashNotes(ids []string) (Daybook, error) {
+	now := time.Now()
+	return s.setNotesTrashedAt(ids, &now)
+}
+
+func (s *DiaryService) RestoreNotes(ids []string) (Daybook, error) {
+	return s.setNotesTrashedAt(ids, nil)
+}
+
+func (s *DiaryService) setNotesTrashedAt(ids []string, timestamp *time.Time) (Daybook, error) {
+	if len(ids) == 0 {
+		return Daybook{}, errors.New("请先选择随手记")
+	}
+	selected := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		selected[id] = true
+	}
 	return s.change(func(next *Daybook) error {
-		index := slices.IndexFunc(next.Notes, func(note Note) bool { return note.ID == id })
-		if index < 0 {
-			return errors.New("找不到这条随手记")
+		for index := range next.Notes {
+			note := &next.Notes[index]
+			if !selected[note.ID] {
+				continue
+			}
+			if timestamp == nil || note.TrashedAt == nil {
+				note.TrashedAt = timestamp
+			}
+			delete(selected, note.ID)
 		}
-		note := &next.Notes[index]
-		if timestamp == nil || note.TrashedAt == nil {
-			note.TrashedAt = timestamp
+		if len(selected) > 0 {
+			return errors.New("找不到选中的随手记")
 		}
 		return nil
 	})

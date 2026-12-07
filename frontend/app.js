@@ -322,10 +322,6 @@ function renderNotes() {
   const pendingCount = book.notes.filter((note) => viewForNote(note) === "pending").length;
   $("pending-count").textContent = pendingCount;
   $("pending-count").setAttribute("aria-label", pendingCount + " 条待整理");
-  if (!pendingCount) {
-    batchMode = false;
-    selected.clear();
-  }
   for (const [name, id] of Object.entries(noteTabs)) {
     $(id).setAttribute("aria-pressed", String(name === noteView));
   }
@@ -437,11 +433,14 @@ function updateControls() {
   noteInput.readOnly = unavailable;
   $("save-note").disabled = unavailable || !noteInput.value.trim();
   $("save-diary").disabled = unavailable;
-  const editingBatch = noteView === "pending" && batchMode;
-  const canMerge = editingBatch && selected.size > 0 && !unavailable;
+  const editingBatch = batchMode;
+  const canProcess = editingBatch && selected.size > 0 && !unavailable;
+  const canMerge = noteView === "pending" && canProcess;
   $("open-merge").disabled = !canMerge;
   $("choose-merge-date").disabled = !canMerge;
   $("merge-by-day").disabled = !canMerge;
+  $("batch-trash").disabled = !canProcess;
+  $("batch-restore").disabled = !canProcess;
   $("confirm-batch-merge").disabled = unavailable;
   $("batch-mode").disabled = unavailable;
   $("select-all-notes").disabled = unavailable;
@@ -467,10 +466,14 @@ function updateControls() {
   $("next-day").disabled = unavailable || activeDate === "9999-12-31";
   $("confirm-date").disabled = unavailable || !pickerDate;
   $("notes-target").textContent = "加入本篇 · " + dateFormatter.format(fromKey(activeDate));
-  $("note-list-toolbar").hidden = noteView !== "pending" || visibleNoteCount === 0;
+  $("notes-target").hidden = noteView !== "pending";
+  $("note-list-toolbar").hidden = visibleNoteCount === 0;
   $("batch-mode").textContent = editingBatch ? "取消多选" : "多选";
   $("batch-mode").setAttribute("aria-pressed", String(editingBatch));
   $("merge-controls").hidden = !editingBatch;
+  $("batch-merge-actions").hidden = noteView !== "pending";
+  $("batch-trash").hidden = noteView === "trash";
+  $("batch-restore").hidden = noteView !== "trash";
   $("selection-count").textContent = selected.size ? "已选 " + selected.size + " 条" : "请选择随手记";
   $("select-all-notes").textContent = selected.size === visibleNoteCount ? "取消全选" : "全选";
 }
@@ -896,8 +899,7 @@ function attachGroups(groups, method, ...args) {
     const before = await applyNoteChange(method, ...args);
     if (dateDialog.open) dateDialog.close();
     if (batchMergeDialog.open) batchMergeDialog.close();
-    for (const id of ids) selected.delete(id);
-    if (batchMode && selected.size === 0) batchMode = false;
+    clearProcessedNotes(ids);
     if (groups.has(activeDate)) {
       renderDiary(activeDate);
       body.scrollTop = body.scrollHeight;
@@ -1100,22 +1102,29 @@ function renderYearReview() {
   $("year-months").replaceChildren(...months);
 }
 
-function trashNote(id) {
+function clearProcessedNotes(ids) {
+  for (const id of ids) selected.delete(id);
+  if (batchMode && selected.size === 0) batchMode = false;
+}
+
+function trashNotes(ids) {
   return runAction(async () => {
-    const before = await applyNoteChange("TrashNote", id);
-    selected.delete(id);
+    const before = await applyNoteChange("TrashNotes", ids);
+    clearProcessedNotes(ids);
     renderNotes();
-    animateNotes(before, { kind: "trash", ids: [id] });
-    showToast("随手记已移到回收站", { type: "trash", id });
+    animateNotes(before, { kind: "trash", ids });
+    const message = ids.length === 1 ? "随手记已移到回收站" : "已将 " + ids.length + " 条随手记移到回收站";
+    showToast(message, { type: "trash", ids });
   });
 }
 
-function restoreNote(id) {
+function restoreNotes(ids) {
   return runAction(async () => {
-    const before = await applyNoteChange("RestoreNote", id);
+    const before = await applyNoteChange("RestoreNotes", ids);
+    clearProcessedNotes(ids);
     renderNotes();
-    animateNotes(before, { kind: "restore", ids: [id] });
-    showToast("已恢复随手记");
+    animateNotes(before, { kind: "restore", ids });
+    showToast(ids.length === 1 ? "已恢复随手记" : "已恢复 " + ids.length + " 条随手记");
   });
 }
 
@@ -1615,7 +1624,7 @@ $("note-list").addEventListener("click", (event) => {
   if (action === "attach") {
     attachNotes(activeDate, [id]);
   } else if (action === "restore") {
-    restoreNote(id);
+    restoreNotes([id]);
   } else if (action === "more") {
     noteMenu.dataset.noteId = id;
     const pin = noteMenu.querySelector('[data-menu-action="pin"]');
@@ -1641,7 +1650,7 @@ noteMenu.addEventListener("click", (event) => {
     return;
   }
   if (action === "trash") {
-    trashNote(id);
+    trashNotes([id]);
     return;
   }
   const note = book.notes.find((entry) => entry.id === id);
@@ -1695,6 +1704,8 @@ $("cancel-edit").addEventListener("click", () => editDialog.close());
 $("open-merge").addEventListener("click", () => attachNotes(activeDate, [...selected]));
 $("choose-merge-date").addEventListener("click", () => chooseMergeDate([...selected]));
 $("merge-by-day").addEventListener("click", previewBatchMerge);
+$("batch-trash").addEventListener("click", () => trashNotes([...selected]));
+$("batch-restore").addEventListener("click", () => restoreNotes([...selected]));
 $("close-batch-merge").addEventListener("click", () => batchMergeDialog.close());
 $("confirm-batch-merge").addEventListener("click", () => {
   $("batch-merge-error").hidden = true;
@@ -1789,7 +1800,7 @@ $("undo-merge").addEventListener("click", () => {
   });
 });
 $("restore-toast").addEventListener("click", () => {
-  if (toastAction?.type === "trash") restoreNote(toastAction.id);
+  if (toastAction?.type === "trash") restoreNotes(toastAction.ids);
 });
 $("view-toast").addEventListener("click", () => {
   if (toastAction?.type !== "merge" || !toastAction.date) return;

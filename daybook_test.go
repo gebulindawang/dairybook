@@ -127,6 +127,40 @@ func TestPinnedNoteSurvivesArchiveUndo(t *testing.T) {
 	}
 }
 
+func TestBatchTrashAndRestoreAreAtomic(t *testing.T) {
+	s := openDaybook(filepath.Join(t.TempDir(), "daybook.json"))
+	for _, text := range []string{"待整理", "已整理"} {
+		if _, err := s.AddNote(text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	book, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const date = "2026-12-08"
+	a, b := book.Notes[0].ID, book.Notes[1].ID
+	if _, err := s.MergeNotes(date, []string{b}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TrashNotes([]string{a, "missing"}); err == nil {
+		t.Fatal("allowed a partially invalid bulk trash")
+	}
+	book, err = s.Load()
+	if err != nil || book.Notes[0].TrashedAt != nil {
+		t.Fatalf("failed request changed note: %+v, %v", book, err)
+	}
+	book, err = s.TrashNotes([]string{a, b})
+	if err != nil || book.Notes[0].TrashedAt == nil || book.Notes[1].TrashedAt == nil {
+		t.Fatalf("batch trash failed: %+v, %v", book, err)
+	}
+	book, err = s.RestoreNotes([]string{a, b})
+	if err != nil || book.Notes[0].TrashedAt != nil || book.Notes[1].TrashedAt != nil ||
+		book.Notes[0].DiaryDate != "" || book.Notes[1].DiaryDate != date || findDiary(book, date).Body != "已整理" {
+		t.Fatalf("batch restore changed links or diary: %+v, %v", book, err)
+	}
+}
+
 func TestMergeNotesPersistsDiaryAndCanUndo(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "daybook.json")
 	service := openDaybook(path)

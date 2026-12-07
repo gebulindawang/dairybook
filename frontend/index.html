@@ -139,10 +139,14 @@
           <span id="selection-count"></span>
           <button type="button" class="text-button" id="select-all-notes">全选</button>
         </div>
-        <div class="merge-actions">
+        <div class="merge-actions" id="batch-merge-actions">
           <button type="button" id="open-merge" class="button primary" disabled>加入本篇</button>
           <button type="button" id="choose-merge-date" class="button secondary" aria-haspopup="dialog" disabled>选其他日期</button>
           <button type="button" id="merge-by-day" class="button secondary" aria-haspopup="dialog" disabled>按记录日</button>
+        </div>
+        <div class="batch-trash-actions">
+          <button type="button" class="text-button batch-trash-button" id="batch-trash" disabled>移到回收站</button>
+          <button type="button" class="button primary" id="batch-restore" disabled hidden>恢复所选</button>
         </div>
       </div>
       <div id="note-menu" class="note-menu" popover aria-label="随手记操作">
