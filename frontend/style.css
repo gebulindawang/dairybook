@@ -483,6 +483,8 @@ kbd { font: inherit; }
 }
 .note-card { margin-bottom: 9px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 2px 5px #19255606; }
 .note-card:has(.note-checkbox:checked), .note-card.note-highlight { border-color: var(--accent-line); background: var(--accent-soft); }
+.note-card[data-pinned="true"] { box-shadow: inset 2px 0 var(--accent), var(--shadow); }
+.note-pin { flex: none; padding: 2px 4px; border-radius: 4px; color: var(--accent-ink); background: var(--accent-soft); font-size: 10px; }
 .note-header { display: flex; align-items: center; gap: 7px; }
 .note-time { flex: 1; min-width: 0; font-size: 11px; color: var(--muted); }
 .note-checkbox { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }

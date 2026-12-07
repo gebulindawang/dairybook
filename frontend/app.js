@@ -328,6 +328,7 @@ function renderNotes() {
     $(id).setAttribute("aria-pressed", String(name === noteView));
   }
   const notes = book.notes.filter((note) => viewForNote(note) === noteView).reverse();
+  if (noteView === "pending") notes.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   const cards = notes.map((note) => {
     const card = el("article", "note-card");
     card.dataset.noteId = note.id;
@@ -342,6 +343,10 @@ function renderNotes() {
     }
     const recorded = el("time", "note-time", noteTime(note.createdAt));
     recorded.dateTime = note.createdAt;
+    if (noteView === "pending" && note.pinned) {
+      card.dataset.pinned = "true";
+      header.append(el("span", "note-pin", "置顶"));
+    }
     header.append(recorded);
     if (noteView !== "trash" && !batchMode) {
       const more = noteButton("", "more", "更多操作");
@@ -1560,13 +1565,17 @@ $("note-list").addEventListener("click", (event) => {
     openComposer();
     return;
   }
-  const id = button.closest("[data-note-id]").dataset.noteId;
+  const card = button.closest("[data-note-id]");
+  const id = card.dataset.noteId;
   if (action === "attach") {
     attachNotes(activeDate, [id]);
   } else if (action === "restore") {
     restoreNote(id);
   } else if (action === "more") {
     noteMenu.dataset.noteId = id;
+    const pin = noteMenu.querySelector('[data-menu-action="pin"]');
+    pin.hidden = noteView !== "pending";
+    pin.textContent = card.dataset.pinned ? "取消置顶" : "置顶";
     noteMenu.querySelector('[data-menu-action="date"]').hidden = noteView !== "pending";
     const anchor = button.getBoundingClientRect();
     noteMenu.showPopover({ source: button });
@@ -1592,6 +1601,15 @@ noteMenu.addEventListener("click", (event) => {
   }
   const note = book.notes.find((entry) => entry.id === id);
   if (!note) return;
+  if (action === "pin") {
+    runAction(async () => {
+      const before = await applyNoteChange("SetNotePinned", id, !note.pinned);
+      renderNotes();
+      animateNotes(before, { kind: "pin", ids: [id] });
+      if (!toastAction) showToast(note.pinned ? "已取消置顶" : "已置顶随手记");
+    });
+    return;
+  }
   editingNote = note.id;
   $("edit-error").hidden = true;
   $("edit-text").value = note.text;

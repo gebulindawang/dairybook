@@ -20,6 +20,7 @@ type Note struct {
 	CreatedAt time.Time  `json:"createdAt"`
 	DiaryDate string     `json:"diaryDate,omitempty"`
 	TrashedAt *time.Time `json:"trashedAt,omitempty"`
+	Pinned    bool       `json:"pinned,omitempty"`
 }
 
 type Diary struct {
@@ -138,6 +139,21 @@ func (s *DiaryService) EditNote(id, text string) (Daybook, error) {
 func (s *DiaryService) TrashNote(id string) (Daybook, error) {
 	now := time.Now()
 	return s.setNoteTrashedAt(id, &now)
+}
+
+func (s *DiaryService) SetNotePinned(id string, pinned bool) (Daybook, error) {
+	return s.change(func(next *Daybook) error {
+		index := slices.IndexFunc(next.Notes, func(note Note) bool { return note.ID == id })
+		if index < 0 {
+			return errors.New("找不到这条随手记")
+		}
+		note := &next.Notes[index]
+		if note.TrashedAt != nil || note.DiaryDate != "" {
+			return errors.New("只有待整理的随手记可以置顶")
+		}
+		note.Pinned = pinned
+		return nil
+	})
 }
 
 func (s *DiaryService) RestoreNote(id string) (Daybook, error) {

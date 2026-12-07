@@ -102,6 +102,31 @@ func TestNoteDraftPersistsUntilSubmitted(t *testing.T) {
 	}
 }
 
+func TestPinnedNoteSurvivesArchiveUndo(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daybook.json")
+	s := openDaybook(path)
+	book, err := s.AddNote("置顶后还要再整理")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := book.Notes[0].ID
+	if _, err := s.SetNotePinned(id, true); err != nil {
+		t.Fatal(err)
+	}
+	s = openDaybook(path)
+	book, err = s.MergeNotes("2026-12-08", []string{id})
+	if err != nil || !book.Notes[0].Pinned {
+		t.Fatalf("archive lost pin: %+v, %v", book, err)
+	}
+	if _, err := s.SetNotePinned(id, false); err == nil {
+		t.Fatal("changed pin while note was archived")
+	}
+	book, err = s.UndoMerge()
+	if err != nil || !book.Notes[0].Pinned || book.Notes[0].DiaryDate != "" {
+		t.Fatalf("undo did not restore the pinned note: %+v, %v", book, err)
+	}
+}
+
 func TestMergeNotesPersistsDiaryAndCanUndo(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "daybook.json")
 	service := openDaybook(path)
