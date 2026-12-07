@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -55,6 +56,26 @@ func TestMoodOnlyDiaryPersistsAndCanBeCleared(t *testing.T) {
 	book, err := openDaybook(path).Load()
 	if err != nil || len(book.Diaries) != 0 {
 		t.Fatalf("cleared mood left an empty diary: %+v, %v", book, err)
+	}
+}
+
+func TestDiaryTagsPersistAcrossEdits(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daybook.json")
+	s := openDaybook(path)
+	const date = "2026-12-08"
+	if _, err := s.SaveDiary(date, "日记", "正文"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"旅行", "Go"}
+	diary, err := s.SetDiaryTags(date, []string{" 旅行 ", "Go", "go", "", "旅行"})
+	if err != nil || !slices.Equal(diary.Tags, want) {
+		t.Fatalf("unexpected tags: %v, %v", diary.Tags, err)
+	}
+	if _, err := s.SetDiaryTags(date, []string{"two\nlines"}); err == nil {
+		t.Fatal("accepted a multi-line tag")
+	}
+	if diary, err := openDaybook(path).SaveDiary(date, "修改后", "新的正文"); err != nil || !slices.Equal(diary.Tags, want) {
+		t.Fatalf("retagged after editing: %v, %v", diary.Tags, err)
 	}
 }
 

@@ -21,6 +21,9 @@ func TestExportMarkdownMakesStandaloneChronologicalFile(t *testing.T) {
 	if _, err := service.SetDiaryFavorite(later, true); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := service.SetDiaryTags(later, []string{"冬日"}); err != nil {
+		t.Fatal(err)
+	}
 	const earlier = "2024-02-29"
 	if _, err := service.SetDiaryMood(earlier, "bright"); err != nil {
 		t.Fatal(err)
@@ -38,7 +41,7 @@ func TestExportMarkdownMakesStandaloneChronologicalFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "# 2024-02-29\n\n心情 · 开心\n\n\n---\n\n# 2026-12-08 · 夜晚\n\n心情 · 平静\n\n已收藏\n\n一行\n另一行\n"
+	want := "# 2024-02-29\n\n心情 · 开心\n\n\n---\n\n# 2026-12-08 · 夜晚\n\n心情 · 平静\n\n已收藏\n\n标签 · 冬日\n\n一行\n另一行\n"
 	if string(raw) != want {
 		t.Fatalf("unexpected markdown %q", raw)
 	}

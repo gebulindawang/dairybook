@@ -20,8 +20,10 @@ const templatesDialog = $("templates-dialog");
 const moodDialog = $("mood-dialog");
 const reviewDialog = $("review-dialog");
 const dataDialog = $("data-dialog");
+const tagsDialog = $("tags-dialog");
 const searchDialog = $("search-dialog");
 const searchInput = $("search-input");
+const searchTag = $("search-tag");
 const noteMenu = $("note-menu");
 const notesSheet = $("notes-sheet");
 const mobileLayout = matchMedia("(max-width: 760px)");
@@ -59,6 +61,7 @@ let mergeIDs = [];
 let editingNote = "";
 let toastAction = null;
 let backupPreview;
+let draftTags = [];
 let templateIndex = 0;
 let searchScope = "all";
 let searchHits = [];
@@ -251,6 +254,7 @@ function renderDiary(date) {
   const written = hasDiary(savedDiary);
   setSaveState(written ? "saved" : "idle", loaded ? (written ? "已保存" : "自动保存") : "正在打开…");
   renderCharacterCount();
+  renderDiaryTags();
   renderCalendar();
   renderRecent();
   renderNotes();
@@ -392,6 +396,7 @@ function updateControls() {
   $("open-mood").disabled = unavailable;
   $("open-review").disabled = unavailable;
   $("open-data").disabled = unavailable;
+  updateTagsButton();
   if (dataDialog.open) updateExportControls();
   updateMoodButton();
   updateFavoriteButton();
@@ -423,6 +428,51 @@ function updateMoodButton() {
   button.dataset.mood = mood ? savedDiary.mood : "";
   button.setAttribute("aria-label", mood ? "心情，" + mood : "记录心情");
   $("mood-label").textContent = mood || "心情";
+}
+
+function updateTagsButton() {
+  const hasRecord = title.value.trim() || body.value.trim() || savedDiary.mood;
+  $("open-tags").disabled = !loaded || busy || closing || !hasRecord;
+}
+
+function renderDiaryTags() {
+  const list = $("diary-tags");
+  const tags = savedDiary.tags ?? [];
+  list.hidden = !tags.length;
+  list.replaceChildren(...tags.map((tag) => {
+    const chip = el("button", "tag-chip", tag);
+    chip.type = "button";
+    chip.setAttribute("aria-haspopup", "dialog");
+    chip.addEventListener("click", () => openSearch("all", tag));
+    return chip;
+  }));
+}
+
+function renderDraftTags() {
+  $("draft-tags").replaceChildren(...draftTags.map((tag, index) => {
+    const chip = el("button", "tag-chip", tag);
+    chip.type = "button";
+    chip.setAttribute("aria-label", "移除标签 " + tag);
+    const close = el("span", "", "×");
+    close.setAttribute("aria-hidden", "true");
+    chip.append(close);
+    chip.addEventListener("click", () => {
+      draftTags.splice(index, 1);
+      renderDraftTags();
+      $("tag-input").focus();
+    });
+    return chip;
+  }));
+}
+
+function stageTag() {
+  const input = $("tag-input");
+  const tag = input.value.trim();
+  if (tag && !draftTags.some((item) => tagKey(item) === tagKey(tag))) {
+    draftTags.push(tag);
+    renderDraftTags();
+  }
+  input.value = "";
 }
 
 function updateExportControls() {
@@ -477,11 +527,13 @@ async function flushDiary() {
   renderCalendar();
   renderRecent();
   updateFavoriteButton();
+  renderDiaryTags();
 }
 
 function scheduleSave() {
   renderCharacterCount();
   updateFavoriteButton();
+  updateTagsButton();
   const changed = title.value !== savedDiary.title || body.value !== savedDiary.body;
   setSaveState(changed ? "pending" : "saved", changed ? "待保存" : "已保存");
   clearTimeout(saveTimer);
@@ -559,7 +611,7 @@ function showError(error) {
   const message = error?.message || String(error);
   const targets = [
     [dateDialog, "merge-error"], [editDialog, "edit-error"], [composeDialog, "compose-error"],
-    [moodDialog, "mood-error"], [dataDialog, "data-error"],
+    [moodDialog, "mood-error"], [dataDialog, "data-error"], [tagsDialog, "tags-error"],
   ];
   const openDialog = targets.find(([dialog]) => dialog.open);
   const target = openDialog ? $(openDialog[1]) : null;
@@ -826,12 +878,36 @@ function searchTerms() {
   return searchInput.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
 }
 
+function tagKey(tag) {
+  return tag.toLowerCase();
+}
+
+function updateSearchTags(selectedTag) {
+  const tags = new Map();
+  for (const diary of workingDiaries()) {
+    for (const tag of diary.tags ?? []) tags.set(tagKey(tag), tag);
+  }
+  const options = [...tags.entries()].sort((a, b) => a[1].localeCompare(b[1], "zh-CN")).map(([key, label]) => {
+    const option = el("option", "", label);
+    option.value = key;
+    return option;
+  });
+  const all = el("option", "", "全部标签");
+  all.value = "";
+  searchTag.replaceChildren(all, ...options);
+  searchTag.value = tags.has(selectedTag) ? selectedTag : "";
+  searchTag.disabled = tags.size === 0;
+}
+
 function searchItems(terms) {
   const favorites = searchScope === "favorites";
   const memories = searchScope === "memories";
-  if (!terms.length && searchScope === "all") return [];
+  const tag = searchTag.value;
+  if (!terms.length && !tag && searchScope === "all") return [];
   const diaries = memories ? pastDiaries() : workingDiaries();
-  const items = diaries.filter((diary) => !favorites || diary.favorite).map((diary) => ({
+  const items = diaries.filter((diary) => {
+    return (!favorites || diary.favorite) && (!tag || diary.tags?.some((label) => tagKey(label) === tag));
+  }).map((diary) => ({
     type: "diary",
     date: diary.date,
     order: fromKey(diary.date).getTime(),
@@ -839,8 +915,9 @@ function searchItems(terms) {
     content: diary.body,
     favorite: diary.favorite,
     mood: moods.get(diary.mood),
+    tags: diary.tags ?? [],
   }));
-  for (const note of searchScope === "all" ? book.notes : []) {
+  for (const note of searchScope === "all" && !tag ? book.notes : []) {
     const view = viewForNote(note);
     if (view === "trash") continue;
     const created = new Date(note.createdAt);
@@ -856,7 +933,7 @@ function searchItems(terms) {
   }
   return items.filter((item) => {
     const date = fromKey(item.date);
-    const searchable = [item.heading, item.content, item.date, calendarDayLabel(date, false), item.mood].join(" ").toLocaleLowerCase();
+    const searchable = [item.heading, item.content, item.date, calendarDayLabel(date, false), item.mood, ...(item.tags ?? [])].join(" ").toLocaleLowerCase();
     return terms.every((term) => searchable.includes(term));
   }).sort((a, b) => b.order - a.order);
 }
@@ -913,19 +990,20 @@ function renderSearch() {
 }
 
 function searchSummary(terms, count, context) {
-  if (!terms.length && searchScope === "all") return "输入关键词后，可用方向键选择，按 Enter 打开";
+  if (!terms.length && !searchTag.value && searchScope === "all") return "输入关键词后，可用方向键选择，按 Enter 打开";
   if (!count) {
-    if (terms.length) return "没有匹配的记录";
+    if (terms.length || searchTag.value) return "没有匹配的记录";
     return context ? "往年的 " + context + " 没有日记" : "还没有收藏的日记";
   }
   if (count > searchHits.length) return "显示 " + count + " 条结果中的前 50 条";
   return context ? "往年的 " + context + " · " + count + " 篇日记" : "找到 " + count + " 条记录";
 }
 
-function openSearch(scope = "all") {
+function openSearch(scope = "all", tag = "") {
   if (closing || !loaded) return;
   searchScope = scope;
-  if (scope !== "all") searchInput.value = "";
+  if (scope !== "all" || tag) searchInput.value = "";
+  updateSearchTags(tagKey(tag));
   if (!searchDialog.open) searchDialog.showModal();
   renderSearch();
   searchInput.focus();
@@ -1041,6 +1119,7 @@ function saveMood(mood) {
   $("mood-error").hidden = true;
   runAction(async () => {
     rememberDiary(await call("SetDiaryMood", activeDate, mood));
+    renderDiaryTags();
     renderCalendar();
     renderRecent();
     setSaveState(hasDiary(savedDiary) ? "saved" : "idle", hasDiary(savedDiary) ? "已保存" : "自动保存");
@@ -1106,8 +1185,29 @@ $("apply-import").addEventListener("click", () => runAction(async () => {
   renderDiary(activeDate);
   showToast("备份已合并");
 }));
+$("open-tags").addEventListener("click", () => {
+  draftTags = [...(savedDiary.tags ?? [])];
+  $("tag-input").value = "";
+  $("tags-error").hidden = true;
+  renderDraftTags();
+  tagsDialog.showModal();
+});
+$("close-tags").addEventListener("click", () => tagsDialog.close());
+$("tag-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  stageTag();
+  $("tag-input").focus();
+});
+$("save-tags").addEventListener("click", () => runAction(async () => {
+  stageTag();
+  $("tags-error").hidden = true;
+  rememberDiary(await call("SetDiaryTags", activeDate, draftTags));
+  tagsDialog.close();
+  renderDiaryTags();
+}));
 $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
+searchTag.addEventListener("change", renderSearch);
 searchInput.addEventListener("keydown", (event) => {
   if (event.isComposing) return;
   if (event.key === "Escape") {

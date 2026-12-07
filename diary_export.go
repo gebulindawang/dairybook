@@ -100,6 +100,9 @@ func markdownDiaries(diaries []Diary) string {
 		if diary.Favorite {
 			result.WriteString("已收藏\n\n")
 		}
+		if len(diary.Tags) > 0 {
+			result.WriteString("标签 · " + strings.Join(diary.Tags, "、") + "\n\n")
+		}
 		if diary.Body != "" {
 			result.WriteString(diary.Body)
 			if !strings.HasSuffix(diary.Body, "\n") {

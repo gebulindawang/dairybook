@@ -89,11 +89,16 @@ func readBackup(path string) (Daybook, error) {
 		return Daybook{}, errors.New("备份里的日记或随手记格式不正确")
 	}
 	dates := make(map[string]bool, len(book.Diaries))
-	for _, diary := range book.Diaries {
+	for index, diary := range book.Diaries {
 		if validateDate(diary.Date) != nil || dates[diary.Date] ||
 			(diary.Mood != "" && diaryMoodLabels[diary.Mood] == "") || (!diary.hasText() && diary.Mood == "") {
 			return Daybook{}, errors.New("备份包含空白、无效或重复日期的日记")
 		}
+		tags, err := normalizeTags(diary.Tags)
+		if err != nil {
+			return Daybook{}, err
+		}
+		book.Diaries[index].Tags = tags
 		dates[diary.Date] = true
 	}
 	ids := make(map[string]bool, len(book.Notes))

@@ -323,6 +323,12 @@ kbd { font: inherit; }
 .paper-heading .text-button { flex: none; background: var(--subtle); }
 .paper-heading .text-button:hover { background: var(--accent-soft); }
 .paper-heading .text-button:disabled { opacity: .55; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.tag-chip { max-width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: var(--accent-soft); color: #393fa6; text-align: left; overflow-wrap: anywhere; font-size: 11px; }
+.tag-chip:hover { background: #dfe4ff; }
+.tag-chip span { margin-left: 5px; font-weight: 700; }
+.tag-form { display: flex; align-items: stretch; gap: 6px; }
+.tag-form input { flex: 1; min-width: 0; padding: 7px 9px; border: 1px solid #dce0ef; border-radius: 9px; background: #f8f9fd; }
 .diary-title, .diary-body {
   width: 100%;
   padding: 0;
@@ -523,7 +529,8 @@ dialog textarea::placeholder { color: #66718a; }
 .search-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 5px; color: var(--muted); }
 .search-field:focus-within { color: var(--accent); }
 .search-field input { width: 100%; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: #20273e; font-size: 15px; }
-.search-filters { display: flex; gap: 5px; padding: 0 16px 8px; }
+.search-filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 16px 8px; }
+.search-filters select { max-width: 100%; margin-left: auto; padding: 3px 6px; border: 1px solid var(--line); border-radius: 7px; background: #f8f9fd; color: var(--muted); font: inherit; font-size: 12px; }
 .search-filters [aria-pressed="true"] { color: #393fa6; background: var(--accent-soft); }
 .search-results { max-height: min(55vh, 430px); overflow: auto; padding: 0 8px; scrollbar-width: thin; }
 .search-summary { padding: 9px 16px; border-top: 1px solid var(--line); background: #fafbfe; color: var(--muted); font-size: 11px; }
@@ -645,6 +652,8 @@ dialog textarea::placeholder { color: #66718a; }
   .paper-footer { min-height: 38px; }
   .save-button { min-height: 36px; }
   .favorite-diary, .search-filters .text-button { min-height: 44px; }
+  .tag-chip, .tag-form .button, .search-filters select { min-height: 44px; }
+  .tag-form input { font-size: 16px; }
   .mood-button, .mood-option { min-height: 44px; }
   .data-actions .button { min-height: 44px; }
   .paper-actions { gap: 4px; }

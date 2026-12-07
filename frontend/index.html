@@ -85,7 +85,9 @@
             <div class="paper-heading">
               <input type="text" id="diary-title" class="diary-title" aria-label="日记标题" placeholder="给这一天起个标题" autocomplete="off" disabled>
               <button type="button" class="text-button" id="open-templates" aria-haspopup="dialog" disabled>模板</button>
+              <button type="button" class="text-button" id="open-tags" aria-haspopup="dialog" disabled>标签</button>
             </div>
+            <div id="diary-tags" class="tag-list" aria-label="日记标签" hidden></div>
             <textarea id="diary-body" class="diary-body" aria-label="日记正文" placeholder="今天想记下什么？" spellcheck="false" disabled></textarea>
             <div class="paper-footer">
               <button type="button" id="save-diary" class="save-button" aria-label="立即保存日记" aria-keyshortcuts="Control+S" title="立即保存 (Ctrl+S)" disabled>
@@ -164,6 +166,7 @@
       <button type="button" class="text-button" id="search-all" aria-pressed="true">全部</button>
       <button type="button" class="text-button" id="search-favorites" aria-pressed="false">收藏</button>
       <button type="button" class="text-button" id="search-memories" aria-pressed="false">往年此日</button>
+      <select id="search-tag" aria-label="按标签筛选"><option value="">全部标签</option></select>
     </div>
     <div id="search-results" class="search-results" aria-label="搜索结果"></div>
     <div id="search-summary" class="search-summary" role="status" aria-live="polite"></div>
@@ -297,6 +300,22 @@
       </div>
     </section>
     <p id="data-error" class="dialog-error" role="alert" hidden></p>
+  </dialog>
+
+  <dialog id="tags-dialog" class="tags-dialog" aria-labelledby="tags-heading">
+    <div class="dialog-heading">
+      <h2 id="tags-heading">编辑日记标签</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-tags" aria-label="关闭标签编辑"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <form id="tag-form" class="tag-form">
+      <input type="text" id="tag-input" aria-label="新标签" placeholder="输入一个标签" autocomplete="off" autofocus>
+      <button type="submit" class="button secondary">添加</button>
+    </form>
+    <div id="draft-tags" class="tag-list" aria-label="待保存的标签"></div>
+    <p id="tags-error" class="dialog-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="save-tags" class="button primary">保存标签</button>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" hidden>

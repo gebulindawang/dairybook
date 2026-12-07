@@ -23,11 +23,12 @@ type Note struct {
 }
 
 type Diary struct {
-	Date     string `json:"date"`
-	Title    string `json:"title"`
-	Body     string `json:"body"`
-	Favorite bool   `json:"favorite,omitempty"`
-	Mood     string `json:"mood,omitempty"`
+	Date     string   `json:"date"`
+	Title    string   `json:"title"`
+	Body     string   `json:"body"`
+	Favorite bool     `json:"favorite,omitempty"`
+	Mood     string   `json:"mood,omitempty"`
+	Tags     []string `json:"tags,omitempty"`
 }
 
 type Daybook struct {
@@ -145,7 +146,8 @@ func (s *DiaryService) SaveDiary(date, title, body string) (Diary, error) {
 		existing := findDiary(*next, date)
 		diary.Favorite = existing.Favorite && diary.hasText()
 		diary.Mood = existing.Mood
-		setDiary(next, diary)
+		diary.Tags = existing.Tags
+		diary = setDiary(next, diary)
 		return nil
 	})
 	return diary, err
@@ -179,10 +181,48 @@ func (s *DiaryService) SetDiaryMood(date, mood string) (Diary, error) {
 	_, err := s.change(func(next *Daybook) error {
 		diary = findDiary(*next, date)
 		diary.Mood = mood
-		setDiary(next, diary)
+		diary = setDiary(next, diary)
 		return nil
 	})
 	return diary, err
+}
+
+func (s *DiaryService) SetDiaryTags(date string, tags []string) (Diary, error) {
+	if err := validateDate(date); err != nil {
+		return Diary{}, err
+	}
+	tags, err := normalizeTags(tags)
+	if err != nil {
+		return Diary{}, err
+	}
+	var diary Diary
+	_, err = s.change(func(next *Daybook) error {
+		diary = findDiary(*next, date)
+		if !diary.hasText() && diary.Mood == "" {
+			return errors.New("请先写日记或记录心情，再添加标签")
+		}
+		diary.Tags = tags
+		diary = setDiary(next, diary)
+		return nil
+	})
+	return diary, err
+}
+
+func normalizeTags(tags []string) ([]string, error) {
+	var normalized []string
+	for _, tag := range tags {
+		tag = strings.TrimSpace(tag)
+		if tag == "" {
+			continue
+		}
+		if strings.ContainsAny(tag, "\r\n") {
+			return nil, errors.New("标签请写在一行内")
+		}
+		if !slices.ContainsFunc(normalized, func(existing string) bool { return strings.EqualFold(existing, tag) }) {
+			normalized = append(normalized, tag)
+		}
+	}
+	return normalized, nil
 }
 
 func (s *DiaryService) MergeNotes(date string, ids []string) (Daybook, error) {
@@ -339,7 +379,7 @@ func (diary Diary) hasText() bool {
 	return strings.TrimSpace(diary.Title) != "" || strings.TrimSpace(diary.Body) != ""
 }
 
-func setDiary(book *Daybook, diary Diary) {
+func setDiary(book *Daybook, diary Diary) Diary {
 	index := slices.IndexFunc(book.Diaries, func(existing Diary) bool { return existing.Date == diary.Date })
 	if !diary.hasText() {
 		diary.Favorite = false
@@ -347,7 +387,8 @@ func setDiary(book *Daybook, diary Diary) {
 			if index >= 0 {
 				book.Diaries = slices.Delete(book.Diaries, index, index+1)
 			}
-			return
+			diary.Tags = nil
+			return diary
 		}
 	}
 	if index >= 0 {
@@ -355,4 +396,5 @@ func setDiary(book *Daybook, diary Diary) {
 	} else {
 		book.Diaries = append(book.Diaries, diary)
 	}
+	return diary
 }
