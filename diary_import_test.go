@@ -82,3 +82,32 @@ func TestReadBackupRejectsInvalidAndDuplicateRecords(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupOnlyFillsEmptyNoteDraft(t *testing.T) {
+	dir := t.TempDir()
+	backup := filepath.Join(dir, "backup.json")
+	original := "来自备份"
+	if err := writeDaybook(backup, Daybook{NoteDraft: &original}); err != nil {
+		t.Fatal(err)
+	}
+	s := openDaybook(filepath.Join(dir, "daybook.json"))
+	s.chooseBackup = func() (string, error) { return backup, nil }
+	if err := s.SaveNoteDraft("已经在本机写过"); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := s.PreviewBackupImport()
+	if err != nil || !preview.SkippedDraft || preview.Draft {
+		t.Fatalf("did not protect local draft: %+v, %v", preview, err)
+	}
+	if err := s.SaveNoteDraft(""); err != nil {
+		t.Fatal(err)
+	}
+	preview, err = s.PreviewBackupImport()
+	if err != nil || !preview.Draft || preview.SkippedDraft {
+		t.Fatalf("did not recognize restorable draft: %+v, %v", preview, err)
+	}
+	book, err := s.ImportBackup(preview.ID)
+	if err != nil || book.NoteDraft == nil || *book.NoteDraft != original {
+		t.Fatalf("did not restore draft: %+v, %v", book, err)
+	}
+}

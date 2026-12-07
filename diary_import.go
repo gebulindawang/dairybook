@@ -19,6 +19,8 @@ type BackupPreview struct {
 	SkippedNotes    int    `json:"skippedNotes"`
 	SkippedVersions int    `json:"skippedVersions"`
 	UnlinkedNotes   int    `json:"unlinkedNotes"`
+	Draft           bool   `json:"draft"`
+	SkippedDraft    bool   `json:"skippedDraft"`
 }
 
 type backupImport struct {
@@ -65,7 +67,7 @@ func (s *DiaryService) ImportBackup(id string) (Daybook, error) {
 	if preview != planned.preview {
 		return Daybook{}, errors.New("当前记录已变化，请重新预览备份")
 	}
-	if preview.Diaries > 0 || preview.Notes > 0 || preview.Versions > 0 {
+	if preview.Diaries > 0 || preview.Notes > 0 || preview.Versions > 0 || preview.Draft {
 		if err := s.persist(next); err != nil {
 			return Daybook{}, err
 		}
@@ -80,15 +82,17 @@ func readBackup(path string) (Daybook, error) {
 		return Daybook{}, fmt.Errorf("无法读取备份：%w", err)
 	}
 	var data struct {
-		Notes   json.RawMessage `json:"notes"`
-		Diaries json.RawMessage `json:"diaries"`
-		History []DiaryVersion  `json:"history"`
+		Notes     json.RawMessage `json:"notes"`
+		Diaries   json.RawMessage `json:"diaries"`
+		History   []DiaryVersion  `json:"history"`
+		NoteDraft *string         `json:"noteDraft"`
 	}
 	if err := json.Unmarshal(raw, &data); err != nil || data.Notes == nil || data.Diaries == nil {
 		return Daybook{}, errors.New("文件不是有效的哥布林日记备份")
 	}
 	var book Daybook
 	book.History = data.History
+	book.NoteDraft = data.NoteDraft
 	if json.Unmarshal(data.Notes, &book.Notes) != nil || json.Unmarshal(data.Diaries, &book.Diaries) != nil {
 		return Daybook{}, errors.New("备份里的日记或随手记格式不正确")
 	}
@@ -176,6 +180,13 @@ func mergeBackup(destination *Daybook, current, source Daybook) BackupPreview {
 		preview.Versions++
 		if destination != nil {
 			destination.History = append(destination.History, version)
+		}
+	}
+	if source.NoteDraft != nil && *source.NoteDraft != "" {
+		preview.SkippedDraft = current.NoteDraft != nil && *current.NoteDraft != ""
+		preview.Draft = !preview.SkippedDraft
+		if destination != nil && preview.Draft {
+			destination.NoteDraft = source.NoteDraft
 		}
 	}
 	return preview

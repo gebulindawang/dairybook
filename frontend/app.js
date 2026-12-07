@@ -81,6 +81,8 @@ let loaded = false;
 let busy = false;
 let closing = false;
 let saveTimer;
+let noteDraftTimer;
+let savedNoteDraft = "";
 let toastTimer;
 let pending = Promise.resolve();
 
@@ -504,20 +506,22 @@ function updateExportControls() {
   $("export-all").disabled = unavailable || !(current || book.diaries.some((diary) => diary.date !== activeDate));
   $("export-backup").disabled = unavailable;
   $("preview-import").disabled = unavailable;
-  $("apply-import").disabled = unavailable || !backupPreview || !(backupPreview.diaries || backupPreview.notes || backupPreview.versions);
+  $("apply-import").disabled = unavailable || !backupPreview || !(backupPreview.diaries || backupPreview.notes || backupPreview.versions || backupPreview.draft);
   $("cancel-import").disabled = unavailable;
 }
 
 function renderBackupPreview() {
   $("import-preview").hidden = !backupPreview;
   if (backupPreview) {
-    const { diaries, notes, versions, skippedDiary, skippedNotes, skippedVersions, unlinkedNotes } = backupPreview;
+    const { diaries, notes, versions, skippedDiary, skippedNotes, skippedVersions, unlinkedNotes, draft, skippedDraft } = backupPreview;
     const lines = [
       "新增 " + diaries + " 篇日记、" + notes + " 条随手记",
       "跳过 " + skippedDiary + " 篇已有日记、" + skippedNotes + " 条已有随手记",
     ];
     if (versions || skippedVersions) lines.push("新增 " + versions + " 个版本、跳过 " + skippedVersions + " 个已有版本");
     if (unlinkedNotes) lines.push(unlinkedNotes + " 条随手记将解除与冲突日记的关联");
+    if (draft) lines.push("恢复未提交的随手记草稿");
+    if (skippedDraft) lines.push("保留本机的随手记草稿");
     $("import-summary").textContent = lines.join("\n");
   }
   updateExportControls();
@@ -565,6 +569,20 @@ function scheduleSave() {
   setSaveState(changed ? "pending" : "saved", changed ? "待保存" : "已保存");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => enqueue(flushDiary).catch(showError), 450);
+}
+
+async function flushNoteDraft() {
+  clearTimeout(noteDraftTimer);
+  const text = noteInput.value;
+  if (text === savedNoteDraft) return;
+  await call("SaveNoteDraft", text);
+  savedNoteDraft = text;
+  writeLocal(noteDraftKey, "");
+}
+
+function scheduleNoteDraft() {
+  clearTimeout(noteDraftTimer);
+  noteDraftTimer = setTimeout(() => enqueue(flushNoteDraft).catch(showError), 650);
 }
 
 function selectTemplate(index) {
@@ -1179,9 +1197,8 @@ function moveSearchSelection(delta) {
 
 title.addEventListener("input", scheduleSave);
 body.addEventListener("input", scheduleSave);
-noteInput.value = readLocal(noteDraftKey) ?? "";
 noteInput.addEventListener("input", () => {
-  writeLocal(noteDraftKey, noteInput.value);
+  scheduleNoteDraft();
   updateControls();
 });
 $("save-diary").addEventListener("click", () => runAction(() => {}));
@@ -1289,6 +1306,7 @@ $("close-data").addEventListener("click", () => dataDialog.close());
 function exportData(method, message, ...args) {
   return runAction(async () => {
     $("data-error").hidden = true;
+    if (method === "ExportBackup") await flushNoteDraft();
     if (await call(method, ...args)) {
       dataDialog.close();
       showToast(message);
@@ -1302,6 +1320,7 @@ $("preview-import").addEventListener("click", () => runAction(async () => {
   backupPreview = undefined;
   renderBackupPreview();
   $("data-error").hidden = true;
+  await flushNoteDraft();
   backupPreview = await call("PreviewBackupImport");
   renderBackupPreview();
 }));
@@ -1313,7 +1332,9 @@ $("cancel-import").addEventListener("click", () => {
 $("apply-import").addEventListener("click", () => runAction(async () => {
   if (!backupPreview) return;
   $("data-error").hidden = true;
-  updateBook(await call("ImportBackup", backupPreview.id));
+  const data = await call("ImportBackup", backupPreview.id);
+  updateBook(data);
+  if (backupPreview.draft) savedNoteDraft = noteInput.value = data.noteDraft ?? "";
   backupPreview = undefined;
   dataDialog.close();
   renderDiary(activeDate);
@@ -1504,7 +1525,8 @@ $("note-form").addEventListener("submit", (event) => {
   $("compose-error").hidden = true;
   runAction(async () => {
     const before = await applyNoteChange("AddNote", noteInput.value);
-    noteInput.value = "";
+    clearTimeout(noteDraftTimer);
+    savedNoteDraft = noteInput.value = "";
     writeLocal(noteDraftKey, "");
     composeDialog.close();
     if (noteView === "pending") $("note-list").scrollTop = 0;
@@ -1697,7 +1719,10 @@ Events.On("daybook:close", async () => {
   closing = true;
   updateControls();
   try {
-    await enqueue(flushDiary);
+    await enqueue(async () => {
+      await flushDiary();
+      await flushNoteDraft();
+    });
     await call("CloseWindow");
   } catch (error) {
     closing = false;
@@ -1710,7 +1735,12 @@ setUpCover();
 updateLayout();
 renderDiary(activeDate);
 try {
-  updateBook(await call("Load"));
+  const data = await call("Load");
+  updateBook(data);
+  savedNoteDraft = data.noteDraft ?? "";
+  noteInput.value = data.noteDraft ?? readLocal(noteDraftKey) ?? "";
+  if (data.noteDraft != null) writeLocal(noteDraftKey, "");
+  if (noteInput.value !== savedNoteDraft) scheduleNoteDraft();
   loaded = true;
   title.disabled = body.disabled = noteInput.disabled = false;
   renderDiary(activeDate);

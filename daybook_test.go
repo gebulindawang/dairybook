@@ -80,6 +80,28 @@ func TestDiaryTagsPersistAcrossEdits(t *testing.T) {
 	}
 }
 
+func TestNoteDraftPersistsUntilSubmitted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daybook.json")
+	s := openDaybook(path)
+	const text = "  先留着这句话\n"
+	if err := s.SaveNoteDraft(text); err != nil {
+		t.Fatal(err)
+	}
+	s = openDaybook(path)
+	book, err := s.Load()
+	if err != nil || book.NoteDraft == nil || *book.NoteDraft != text || len(book.Notes) != 0 {
+		t.Fatalf("unfinished note was lost or submitted: %+v, %v", book, err)
+	}
+	if _, err := s.AddNote(text); err != nil {
+		t.Fatal(err)
+	}
+	book, err = openDaybook(path).Load()
+	if err != nil || book.NoteDraft == nil || *book.NoteDraft != "" || len(book.Notes) != 1 ||
+		book.Notes[0].Text != "先留着这句话" {
+		t.Fatalf("submitting did not atomically clear draft: %+v, %v", book, err)
+	}
+}
+
 func TestMergeNotesPersistsDiaryAndCanUndo(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "daybook.json")
 	service := openDaybook(path)

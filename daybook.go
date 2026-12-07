@@ -32,9 +32,10 @@ type Diary struct {
 }
 
 type Daybook struct {
-	Notes   []Note         `json:"notes"`
-	Diaries []Diary        `json:"diaries"`
-	History []DiaryVersion `json:"history,omitempty"`
+	Notes     []Note         `json:"notes"`
+	Diaries   []Diary        `json:"diaries"`
+	History   []DiaryVersion `json:"history,omitempty"`
+	NoteDraft *string        `json:"noteDraft,omitempty"`
 }
 
 type noteMerge struct {
@@ -102,8 +103,18 @@ func (s *DiaryService) AddNote(text string) (Daybook, error) {
 	}
 	return s.change(func(next *Daybook) error {
 		next.Notes = append(next.Notes, Note{ID: rand.Text(), Text: text, CreatedAt: time.Now()})
+		empty := ""
+		next.NoteDraft = &empty
 		return nil
 	})
+}
+
+func (s *DiaryService) SaveNoteDraft(text string) error {
+	_, err := s.change(func(next *Daybook) error {
+		next.NoteDraft = &text
+		return nil
+	})
+	return err
 }
 
 func (s *DiaryService) EditNote(id, text string) (Daybook, error) {
@@ -344,9 +355,10 @@ func (s *DiaryService) UndoMerge() (Daybook, error) {
 
 func (s *DiaryService) copyData() Daybook {
 	return Daybook{
-		Notes:   slices.Clone(s.data.Notes),
-		Diaries: slices.Clone(s.data.Diaries),
-		History: slices.Clone(s.data.History),
+		Notes:     slices.Clone(s.data.Notes),
+		Diaries:   slices.Clone(s.data.Diaries),
+		History:   slices.Clone(s.data.History),
+		NoteDraft: s.data.NoteDraft,
 	}
 }
 
