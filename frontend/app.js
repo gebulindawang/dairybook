@@ -18,6 +18,7 @@ const dateDialog = $("date-dialog");
 const editDialog = $("edit-dialog");
 const templatesDialog = $("templates-dialog");
 const moodDialog = $("mood-dialog");
+const reviewDialog = $("review-dialog");
 const searchDialog = $("search-dialog");
 const searchInput = $("search-input");
 const noteMenu = $("note-menu");
@@ -52,6 +53,7 @@ let noteView = "pending";
 let batchMode = false;
 let pickerMonth;
 let pickerDate = "";
+let reviewMonth;
 let mergeIDs = [];
 let editingNote = "";
 let toastAction = null;
@@ -102,7 +104,18 @@ function diaryFor(date) {
 }
 
 function hasDiary(diary) {
-  return Boolean(diary.title.trim() || diary.body.trim() || diary.mood);
+  return Boolean(hasDiaryText(diary) || diary.mood);
+}
+
+function hasDiaryText(diary) {
+  return Boolean(diary.title.trim() || diary.body.trim());
+}
+
+function workingDiaries() {
+  const draft = { ...savedDiary, date: activeDate, title: title.value, body: body.value };
+  const diaries = book.diaries.filter((diary) => diary.date !== activeDate);
+  if (hasDiary(draft)) diaries.push(draft);
+  return diaries;
 }
 
 function rememberDiary(diary) {
@@ -246,7 +259,11 @@ function renderDiary(date) {
 }
 
 function renderCharacterCount() {
-  $("character-count").textContent = [...body.value.replace(/\s/g, "")].length + " 字";
+  $("character-count").textContent = countCharacters(body.value) + " 字";
+}
+
+function countCharacters(text) {
+  return [...text.replace(/\s/g, "")].length;
 }
 
 function setSaveState(state, message) {
@@ -371,6 +388,7 @@ function updateControls() {
   $("open-memories").disabled = !loaded || closing;
   $("open-templates").disabled = unavailable;
   $("open-mood").disabled = unavailable;
+  $("open-review").disabled = unavailable;
   updateMoodButton();
   updateFavoriteButton();
   $("quick-note").disabled = unavailable;
@@ -647,6 +665,7 @@ function openDatePicker({ ids = [], month = monthStart(activeDate), jump = false
   pickerDate = ids.length ? "" : activeDate;
   $("date-heading").textContent = ids.length ? "加入哪天的日记？" : "选择日期";
   $("picker-confirmation").hidden = ids.length === 0;
+  $("picker-review").hidden = ids.length > 0;
   $("merge-error").hidden = true;
   toggleDateJump(false);
   renderDatePicker();
@@ -696,6 +715,62 @@ function chooseMergeDate(ids) {
   if (ids.length) openDatePicker({ ids });
 }
 
+function openReview(month) {
+  if (busy || closing || !loaded) return;
+  reviewMonth = new Date(month);
+  renderReview();
+  reviewDialog.showModal();
+}
+
+function renderReview() {
+  const monthKey = dateKey(reviewMonth).slice(0, 7);
+  const diaries = workingDiaries().filter((diary) => diary.date.startsWith(monthKey))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  $("review-month").textContent = calendarFormatter.format(reviewMonth);
+  updateMonthButtons(reviewMonth, "review-previous", "review-next");
+  $("review-recorded").textContent = diaries.length;
+  $("review-written").textContent = diaries.filter(hasDiaryText).length;
+  $("review-characters").textContent = diaries.reduce((total, diary) => total + countCharacters(diary.body), 0).toLocaleString("zh-CN");
+  $("review-empty").hidden = diaries.length > 0;
+
+  const moodCounts = new Map();
+  for (const diary of diaries) {
+    if (moods.has(diary.mood)) moodCounts.set(diary.mood, (moodCounts.get(diary.mood) || 0) + 1);
+  }
+  const moodTotal = [...moodCounts.values()].reduce((sum, count) => sum + count, 0);
+  $("review-mood").hidden = moodTotal === 0;
+  const moodRows = [];
+  for (const [mood, name] of moods) {
+    const count = moodCounts.get(mood);
+    if (!count) continue;
+    const row = el("div", "review-mood-row");
+    row.dataset.mood = mood;
+    const track = el("span", "review-mood-track");
+    track.setAttribute("aria-hidden", "true");
+    const bar = el("span", "review-mood-fill");
+    bar.style.width = count / moodTotal * 100 + "%";
+    track.append(bar);
+    row.append(el("span", "", name), track, el("span", "", count + " 天"));
+    moodRows.push(row);
+  }
+  $("review-mood-bars").replaceChildren(...moodRows);
+
+  const rows = diaries.map((diary) => {
+    const mood = moods.get(diary.mood);
+    const name = diary.title.trim() || previewText(diary.body, []) || "心情记录";
+    const button = el("button", "review-day");
+    button.type = "button";
+    button.dataset.date = diary.date;
+    button.append(el("span", "review-day-date", fromKey(diary.date).getDate() + " 日"), el("span", "review-day-title", name));
+    if (mood) {
+      button.dataset.mood = diary.mood;
+      button.append(el("span", "review-day-mood", mood));
+    }
+    return button;
+  });
+  $("review-days").replaceChildren(...rows);
+}
+
 function trashNote(id) {
   return runAction(async () => {
     const before = await applyNoteChange("TrashNote", id);
@@ -723,9 +798,7 @@ function searchItems(terms) {
   const favorites = searchScope === "favorites";
   const memories = searchScope === "memories";
   if (!terms.length && searchScope === "all") return [];
-  const draft = { ...savedDiary, date: activeDate, title: title.value, body: body.value };
-  const diaries = memories ? pastDiaries() : book.diaries.filter((diary) => diary.date !== activeDate);
-  if (!memories && hasDiary(draft)) diaries.push(draft);
+  const diaries = memories ? pastDiaries() : workingDiaries();
   const items = diaries.filter((diary) => !favorites || diary.favorite).map((diary) => ({
     type: "diary",
     date: diary.date,
@@ -1103,6 +1176,25 @@ $("cancel-edit").addEventListener("click", () => editDialog.close());
 $("open-merge").addEventListener("click", () => attachNotes(activeDate, [...selected]));
 $("choose-merge-date").addEventListener("click", () => chooseMergeDate([...selected]));
 $("close-date").addEventListener("click", () => dateDialog.close());
+$("open-review").addEventListener("click", () => openReview(visibleMonth));
+$("picker-review").addEventListener("click", () => {
+  dateDialog.close();
+  openReview(pickerMonth);
+});
+$("close-review").addEventListener("click", () => reviewDialog.close());
+for (const [id, delta] of [["review-previous", -1], ["review-next", 1]]) {
+  $(id).addEventListener("click", () => {
+    reviewMonth.setMonth(reviewMonth.getMonth() + delta);
+    renderReview();
+    turnMonth($("review-days"), delta > 0);
+  });
+}
+$("review-days").addEventListener("click", (event) => {
+  const day = event.target.closest("button[data-date]");
+  if (!day) return;
+  reviewDialog.close();
+  openDate(day.dataset.date);
+});
 $("picker-jump").addEventListener("click", () => toggleDateJump($("date-jump").hidden));
 for (const [id, delta] of [["picker-previous", -1], ["picker-next", 1]]) {
   $(id).addEventListener("click", () => {
@@ -1164,7 +1256,7 @@ $("view-toast").addEventListener("click", () => {
 });
 $("close-toast").addEventListener("click", hideToast);
 document.addEventListener("keydown", (event) => {
-  if (event.isComposing || dateDialog.open || editDialog.open || searchDialog.open || templatesDialog.open || moodDialog.open) return;
+  if (event.isComposing || dateDialog.open || editDialog.open || searchDialog.open || templatesDialog.open || moodDialog.open || reviewDialog.open) return;
   if (composeDialog.open) {
     if (event.ctrlKey && event.key === "Enter" && !$("save-note").disabled) {
       event.preventDefault();

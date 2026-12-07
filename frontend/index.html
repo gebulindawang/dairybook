@@ -37,7 +37,10 @@
       <section class="calendar" aria-label="选择日期">
         <div class="section-heading">
           <h2>日历</h2>
-          <button type="button" id="today" class="today-button" aria-label="回到今天">今天</button>
+          <div class="calendar-heading-actions">
+            <button type="button" id="open-review" class="text-button" aria-haspopup="dialog" disabled>月度</button>
+            <button type="button" id="today" class="today-button" aria-label="回到今天">今天</button>
+          </div>
         </div>
         <div class="calendar-toolbar">
           <button type="button" class="month-label" id="month-label" aria-haspopup="dialog" title="跳转到年月"><span id="sidebar-month"></span><span class="chevron down" aria-hidden="true"></span></button>
@@ -190,6 +193,7 @@
       <div class="date-shortcuts">
         <button type="button" id="picker-today" class="text-button">今天</button>
         <button type="button" id="picker-yesterday" class="text-button">昨天</button>
+        <button type="button" id="picker-review" class="text-button" aria-haspopup="dialog">月度回顾</button>
       </div>
       <span class="calendar-key">有日记</span>
     </div>
@@ -234,6 +238,32 @@
     <div class="dialog-actions">
       <button type="button" id="clear-mood" class="button secondary">清除心情</button>
     </div>
+  </dialog>
+
+  <dialog id="review-dialog" class="review-dialog" aria-labelledby="review-heading">
+    <div class="dialog-heading">
+      <h2 id="review-heading">月度回顾</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-review" aria-label="关闭月度回顾"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <div class="review-toolbar">
+      <h3 id="review-month" aria-live="polite"></h3>
+      <button type="button" class="icon-button" id="review-previous" aria-label="上个月"><span class="chevron previous" aria-hidden="true"></span></button>
+      <button type="button" class="icon-button" id="review-next" aria-label="下个月"><span class="chevron" aria-hidden="true"></span></button>
+    </div>
+    <div class="review-stats">
+      <div><strong id="review-recorded">0</strong><span>记录天数</span></div>
+      <div><strong id="review-written">0</strong><span>写作天数</span></div>
+      <div><strong id="review-characters">0</strong><span>正文字数</span></div>
+    </div>
+    <section id="review-mood" class="review-mood" aria-labelledby="review-mood-heading" hidden>
+      <h3 id="review-mood-heading">心情分布</h3>
+      <div id="review-mood-bars"></div>
+    </section>
+    <section aria-labelledby="review-days-heading">
+      <h3 id="review-days-heading">本月记录</h3>
+      <p id="review-empty" hidden>这个月还没有记录。</p>
+      <div id="review-days" class="review-days"></div>
+    </section>
   </dialog>
 
   <div id="toast" class="toast" hidden>
