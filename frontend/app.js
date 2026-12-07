@@ -22,6 +22,7 @@ const moodDialog = $("mood-dialog");
 const reviewDialog = $("review-dialog");
 const dataDialog = $("data-dialog");
 const tagsDialog = $("tags-dialog");
+const readerDialog = $("reader-dialog");
 const searchDialog = $("search-dialog");
 const searchInput = $("search-input");
 const searchTag = $("search-tag");
@@ -64,6 +65,8 @@ let editingNote = "";
 let toastAction = null;
 let backupPreview;
 let draftTags = [];
+let readerEntries = [];
+let readerIndex = 0;
 let templateIndex = 0;
 let searchScope = "all";
 let searchHits = [];
@@ -401,6 +404,7 @@ function updateControls() {
   $("open-review").disabled = unavailable;
   $("open-data").disabled = unavailable;
   updateTagsButton();
+  updateReaderButton();
   if (dataDialog.open) updateExportControls();
   updateMoodButton();
   updateFavoriteButton();
@@ -437,6 +441,11 @@ function updateMoodButton() {
 function updateTagsButton() {
   const hasRecord = title.value.trim() || body.value.trim() || savedDiary.mood;
   $("open-tags").disabled = !loaded || busy || closing || !hasRecord;
+}
+
+function updateReaderButton() {
+  const hasRecord = title.value.trim() || body.value.trim() || savedDiary.mood;
+  $("open-reader").disabled = !loaded || busy || closing || !hasRecord;
 }
 
 function renderDiaryTags() {
@@ -538,6 +547,7 @@ function scheduleSave() {
   renderCharacterCount();
   updateFavoriteButton();
   updateTagsButton();
+  updateReaderButton();
   const changed = title.value !== savedDiary.title || body.value !== savedDiary.body;
   setSaveState(changed ? "pending" : "saved", changed ? "待保存" : "已保存");
   clearTimeout(saveTimer);
@@ -566,6 +576,45 @@ function insertTemplate() {
   const cursor = end + prefix.length + prompts[0].length + 1;
   body.setSelectionRange(cursor, cursor);
   scheduleSave();
+}
+
+function openReader() {
+  if (busy || closing || !loaded) return;
+  readerEntries = workingDiaries().sort((a, b) => a.date.localeCompare(b.date));
+  readerIndex = readerEntries.findIndex((diary) => diary.date === activeDate);
+  if (readerIndex < 0) return;
+  renderReader();
+  readerDialog.showModal();
+}
+
+function renderReader() {
+  const diary = readerEntries[readerIndex];
+  const date = fromKey(diary.date);
+  $("reader-date").textContent = calendarDayLabel(date, false) + " · " + weekdayFormatter.format(date);
+  const mood = moods.get(diary.mood);
+  $("reader-title").textContent = diary.title.trim() || (diary.body.trim() ? "无标题日记" : "心情记录");
+  $("reader-body").textContent = diary.body;
+  $("reader-body").hidden = !diary.body.trim();
+  const tags = (diary.tags ?? []).map((tag) => el("span", "tag-chip", tag));
+  if (mood) {
+    const moodBadge = el("span", "tag-chip reader-mood", mood);
+    moodBadge.dataset.mood = diary.mood;
+    tags.unshift(moodBadge);
+  }
+  $("reader-meta").hidden = !tags.length;
+  $("reader-meta").replaceChildren(...tags);
+  $("reader-previous").disabled = readerIndex === 0;
+  $("reader-next").disabled = readerIndex === readerEntries.length - 1;
+  $("reader-page").scrollTop = 0;
+}
+
+function moveReader(delta) {
+  const next = readerIndex + delta;
+  if (!readerEntries[next]) return;
+  const control = document.activeElement;
+  readerIndex = next;
+  renderReader();
+  if (control?.disabled) $("reader-page").focus({ preventScroll: true });
 }
 
 async function runAction(action) {
@@ -1240,6 +1289,28 @@ $("save-tags").addEventListener("click", () => runAction(async () => {
   tagsDialog.close();
   renderDiaryTags();
 }));
+$("open-reader").addEventListener("click", openReader);
+$("close-reader").addEventListener("click", () => readerDialog.close());
+$("reader-previous").addEventListener("click", () => moveReader(-1));
+$("reader-next").addEventListener("click", () => moveReader(1));
+$("reader-edit").addEventListener("click", () => {
+  const date = readerEntries[readerIndex].date;
+  readerDialog.close();
+  if (date === activeDate) {
+    body.focus();
+    return;
+  }
+  runAction(() => {
+    renderDiary(date);
+    body.focus();
+  });
+});
+readerDialog.addEventListener("keydown", (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || getSelection()?.toString()) return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  moveReader(event.key === "ArrowLeft" ? -1 : 1);
+});
 $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
 searchTag.addEventListener("change", renderSearch);

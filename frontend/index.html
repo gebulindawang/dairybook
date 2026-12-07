@@ -95,6 +95,7 @@
                 <span class="save-indicator" aria-hidden="true"></span><span id="save-state" class="save-state" role="status">正在打开…</span>
               </button>
               <div class="paper-actions">
+                <button type="button" class="text-button read-diary" id="open-reader" aria-haspopup="dialog" disabled>阅读</button>
                 <button type="button" class="text-button mood-button" id="open-mood" aria-haspopup="dialog" disabled><span class="mood-dot" aria-hidden="true"></span><span id="mood-label">心情</span></button>
                 <button type="button" class="text-button favorite-diary" id="favorite-diary" aria-pressed="false" disabled><span class="favorite-star" aria-hidden="true"></span>收藏</button>
                 <span id="character-count">0 字</span>
@@ -339,6 +340,27 @@
     <div class="dialog-actions">
       <button type="button" id="save-tags" class="button primary">保存标签</button>
     </div>
+  </dialog>
+
+  <dialog id="reader-dialog" class="reader-dialog" aria-label="阅读日记">
+    <header class="reader-header">
+      <span id="reader-date" aria-live="polite"></span>
+      <button type="button" class="icon-button dismiss-button" id="close-reader" aria-label="关闭阅读"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </header>
+    <article class="reader-page" id="reader-page" aria-labelledby="reader-title" tabindex="0" autofocus>
+      <div class="reader-copy">
+        <h2 id="reader-title"></h2>
+        <div id="reader-meta" class="tag-list" hidden></div>
+        <p id="reader-body"></p>
+      </div>
+    </article>
+    <footer class="reader-toolbar">
+      <div role="group" aria-label="翻阅已记录的日期">
+        <button type="button" class="button secondary" id="reader-previous" disabled><span class="chevron previous" aria-hidden="true"></span>上一篇</button>
+        <button type="button" class="button secondary" id="reader-next" disabled>下一篇<span class="chevron" aria-hidden="true"></span></button>
+      </div>
+      <button type="button" class="button secondary" id="reader-edit">查看编辑页</button>
+    </footer>
   </dialog>
 
   <div id="toast" class="toast" hidden>
