@@ -78,7 +78,10 @@
           </header>
 
           <section class="paper" aria-label="日记编辑器">
-            <input type="text" id="diary-title" class="diary-title" aria-label="日记标题" placeholder="给这一天起个标题" autocomplete="off" disabled>
+            <div class="paper-heading">
+              <input type="text" id="diary-title" class="diary-title" aria-label="日记标题" placeholder="给这一天起个标题" autocomplete="off" disabled>
+              <button type="button" class="text-button" id="open-templates" aria-haspopup="dialog" disabled>模板</button>
+            </div>
             <textarea id="diary-body" class="diary-body" aria-label="日记正文" placeholder="今天想记下什么？" spellcheck="false" disabled></textarea>
             <div class="paper-footer">
               <button type="button" id="save-diary" class="save-button" aria-label="立即保存日记" aria-keyshortcuts="Control+S" title="立即保存 (Ctrl+S)" disabled>
@@ -206,6 +209,18 @@
         <button type="submit" class="button primary">保存修改</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="templates-dialog" class="templates-dialog" aria-labelledby="templates-heading">
+    <div class="dialog-heading">
+      <h2 id="templates-heading">写作模板</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-templates" aria-label="关闭模板"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <div id="template-options" class="template-options" role="group" aria-label="选择写作模板"></div>
+    <pre id="template-preview" class="template-preview"></pre>
+    <div class="dialog-actions">
+      <button type="button" id="insert-template" class="button primary">插入正文</button>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" hidden>

@@ -16,6 +16,7 @@ const noteInput = $("note-text");
 const composeDialog = $("compose-dialog");
 const dateDialog = $("date-dialog");
 const editDialog = $("edit-dialog");
+const templatesDialog = $("templates-dialog");
 const searchDialog = $("search-dialog");
 const searchInput = $("search-input");
 const noteMenu = $("note-menu");
@@ -35,6 +36,11 @@ const selected = new Set();
 const noteTabs = { pending: "pending-tab", archived: "archived-tab", trash: "trash-tab" };
 const notesPreference = "daybook.notes-open";
 const noteDraftKey = "daybook.note-draft";
+const writingTemplates = [
+  { label: "日常", prompts: ["今天想记下的一幕", "当时的感受", "还想留住的细节"] },
+  { label: "复盘", prompts: ["今天做成了什么", "有哪些地方卡住了", "下一步想试什么"] },
+  { label: "感恩", prompts: ["今天让我开心的小事", "想感谢的人", "送给自己的一句话"] },
+];
 let notesOpen = readLocal(notesPreference) !== "closed";
 let mobileNotesOpen = false;
 let focusMode = false;
@@ -45,6 +51,7 @@ let pickerDate = "";
 let mergeIDs = [];
 let editingNote = "";
 let toastAction = null;
+let templateIndex = 0;
 let searchScope = "all";
 let searchHits = [];
 let searchSelection = -1;
@@ -349,6 +356,7 @@ function updateControls() {
   $("open-search").disabled = !loaded || closing;
   $("open-favorites").disabled = !loaded || closing;
   $("open-memories").disabled = !loaded || closing;
+  $("open-templates").disabled = unavailable;
   updateFavoriteButton();
   $("quick-note").disabled = unavailable;
   $("pick-date").disabled = unavailable;
@@ -408,6 +416,30 @@ function scheduleSave() {
   setSaveState(changed ? "pending" : "saved", changed ? "待保存" : "已保存");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => enqueue(flushDiary).catch(showError), 450);
+}
+
+function selectTemplate(index) {
+  templateIndex = index;
+  const preview = writingTemplates[index].prompts.join("\n\n\n");
+  $("template-preview").textContent = preview;
+  for (const [i, button] of [...$("template-options").children].entries()) {
+    button.setAttribute("aria-pressed", String(i === index));
+  }
+}
+
+function insertTemplate() {
+  if (!loaded || busy || closing) return;
+  const prompts = writingTemplates[templateIndex].prompts;
+  const end = body.value.length;
+  const trailingBreaks = body.value.match(/\n{1,2}$/)?.[0].length ?? 0;
+  const prefix = end ? "\n".repeat(2 - trailingBreaks) : "";
+  const text = prefix + prompts.join("\n\n\n") + "\n";
+  body.setRangeText(text, end, end);
+  templatesDialog.close();
+  body.focus();
+  const cursor = end + prefix.length + prompts[0].length + 1;
+  body.setSelectionRange(cursor, cursor);
+  scheduleSave();
 }
 
 async function runAction(action) {
@@ -860,6 +892,18 @@ $("favorite-diary").addEventListener("click", () => runAction(async () => {
   rememberDiary(diary);
   renderRecent();
 }));
+for (const [index, template] of writingTemplates.entries()) {
+  const option = el("button", "text-button", template.label);
+  option.type = "button";
+  option.addEventListener("click", () => selectTemplate(index));
+  $("template-options").append(option);
+}
+$("open-templates").addEventListener("click", () => {
+  selectTemplate(templateIndex);
+  templatesDialog.showModal();
+});
+$("close-templates").addEventListener("click", () => templatesDialog.close());
+$("insert-template").addEventListener("click", insertTemplate);
 $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
 searchInput.addEventListener("keydown", (event) => {
@@ -1063,7 +1107,7 @@ $("view-toast").addEventListener("click", () => {
 });
 $("close-toast").addEventListener("click", hideToast);
 document.addEventListener("keydown", (event) => {
-  if (event.isComposing || dateDialog.open || editDialog.open || searchDialog.open) return;
+  if (event.isComposing || dateDialog.open || editDialog.open || searchDialog.open || templatesDialog.open) return;
   if (composeDialog.open) {
     if (event.ctrlKey && event.key === "Enter" && !$("save-note").disabled) {
       event.preventDefault();
