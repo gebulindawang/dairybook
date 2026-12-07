@@ -129,6 +129,7 @@
         <div class="merge-actions">
           <button type="button" id="open-merge" class="button primary" disabled>加入本篇</button>
           <button type="button" id="choose-merge-date" class="button secondary" aria-haspopup="dialog" disabled>选其他日期</button>
+          <button type="button" id="merge-by-day" class="button secondary" aria-haspopup="dialog" disabled>按记录日</button>
         </div>
       </div>
       <div id="note-menu" class="note-menu" popover aria-label="随手记操作">
@@ -219,6 +220,19 @@
         <button type="submit" class="button primary">保存修改</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="batch-merge-dialog" aria-labelledby="batch-merge-heading">
+    <div class="dialog-heading">
+      <h2 id="batch-merge-heading">按记录日整理</h2>
+      <button type="button" class="icon-button dismiss-button" id="close-batch-merge" aria-label="关闭整理预览"><span class="icon icon-close" aria-hidden="true"></span></button>
+    </div>
+    <p>随手记将按写下时的日期追加到以下日记。</p>
+    <ul id="batch-merge-dates" class="batch-merge-dates"></ul>
+    <p id="batch-merge-error" class="dialog-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="button primary" id="confirm-batch-merge">确认整理</button>
+    </div>
   </dialog>
 
   <dialog id="templates-dialog" class="templates-dialog" aria-labelledby="templates-heading">

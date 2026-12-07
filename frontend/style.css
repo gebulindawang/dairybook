@@ -505,6 +505,8 @@ kbd { font: inherit; }
 .merge-summary { margin-bottom: 5px; padding-left: 3px; }
 .merge-actions { display: flex; gap: 6px; }
 .merge-actions .button { flex: 1; padding-inline: 5px; }
+.batch-merge-dates { display: grid; gap: 4px; max-height: 36vh; margin: 10px 0 0; padding: 0; list-style: none; overflow: auto; }
+.batch-merge-dates li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 9px; border-radius: 7px; background: var(--subtle); font-size: 12px; }
 
 dialog {
   width: min(450px, calc(100% - 32px));

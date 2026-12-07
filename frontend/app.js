@@ -15,6 +15,7 @@ const body = $("diary-body");
 const noteInput = $("note-text");
 const composeDialog = $("compose-dialog");
 const dateDialog = $("date-dialog");
+const batchMergeDialog = $("batch-merge-dialog");
 const editDialog = $("edit-dialog");
 const templatesDialog = $("templates-dialog");
 const moodDialog = $("mood-dialog");
@@ -58,6 +59,7 @@ let pickerMonth;
 let pickerDate = "";
 let reviewMonth;
 let mergeIDs = [];
+let batchMergeGroups = new Map();
 let editingNote = "";
 let toastAction = null;
 let backupPreview;
@@ -249,7 +251,7 @@ function renderDiary(date) {
   $("banner-weekday").textContent = current.getFullYear() + " 年 · " + weekdayFormatter.format(current);
   $("banner-date").textContent = dateFormatter.format(current);
   $("today-tag").hidden = date !== today();
-  if (toastAction?.type === "merge") $("view-toast").hidden = toastAction.date === date;
+  if (toastAction?.type === "merge") $("view-toast").hidden = !toastAction.date || toastAction.date === date;
   body.placeholder = date === today() ? "今天想记下什么？" : "那天发生了什么？";
   const written = hasDiary(savedDiary);
   setSaveState(written ? "saved" : "idle", loaded ? (written ? "已保存" : "自动保存") : "正在打开…");
@@ -387,6 +389,8 @@ function updateControls() {
   const canMerge = editingBatch && selected.size > 0 && !unavailable;
   $("open-merge").disabled = !canMerge;
   $("choose-merge-date").disabled = !canMerge;
+  $("merge-by-day").disabled = !canMerge;
+  $("confirm-batch-merge").disabled = unavailable;
   $("batch-mode").disabled = unavailable;
   $("select-all-notes").disabled = unavailable;
   $("open-search").disabled = !loaded || closing;
@@ -602,7 +606,7 @@ function showToast(message, action = null, kind = "success") {
   toast.hidden = false;
   $("undo-merge").hidden = action?.type !== "merge";
   $("restore-toast").hidden = action?.type !== "trash";
-  $("view-toast").hidden = action?.type !== "merge" || action.date === activeDate;
+  $("view-toast").hidden = action?.type !== "merge" || !action.date || action.date === activeDate;
   revealToast(toast);
   if (!action) toastTimer = setTimeout(hideToast, 6500);
 }
@@ -610,7 +614,8 @@ function showToast(message, action = null, kind = "success") {
 function showError(error) {
   const message = error?.message || String(error);
   const targets = [
-    [dateDialog, "merge-error"], [editDialog, "edit-error"], [composeDialog, "compose-error"],
+    [dateDialog, "merge-error"], [batchMergeDialog, "batch-merge-error"],
+    [editDialog, "edit-error"], [composeDialog, "compose-error"],
     [moodDialog, "mood-error"], [dataDialog, "data-error"], [tagsDialog, "tags-error"],
   ];
   const openDialog = targets.find(([dialog]) => dialog.open);
@@ -723,13 +728,21 @@ async function applyNoteChange(method, ...args) {
 }
 
 function attachNotes(date, ids) {
+  return attachGroups(new Map([[date, ids]]), "MergeNotes", date, ids);
+}
+
+function attachGroups(groups, method, ...args) {
+  const dates = [...groups.keys()];
+  const ids = [...groups.values()].flat();
+  if (!ids.length) return;
   return runAction(async () => {
-    const before = await applyNoteChange("MergeNotes", date, ids);
+    const before = await applyNoteChange(method, ...args);
     if (dateDialog.open) dateDialog.close();
+    if (batchMergeDialog.open) batchMergeDialog.close();
     for (const id of ids) selected.delete(id);
     if (batchMode && selected.size === 0) batchMode = false;
-    if (date === activeDate) {
-      renderDiary(date);
+    if (groups.has(activeDate)) {
+      renderDiary(activeDate);
       body.scrollTop = body.scrollHeight;
     } else {
       renderCalendar();
@@ -737,9 +750,31 @@ function attachNotes(date, ids) {
       renderNotes();
     }
     animateNotes(before, { kind: "merge", ids });
-    if (date === activeDate) animateMerge(before, ids);
-    showToast("已将 " + ids.length + " 条随手记加入 " + dateFormatter.format(fromKey(date)), { type: "merge", date, ids });
+    if (groups.has(activeDate)) animateMerge(before, groups.get(activeDate));
+    const date = dates.length === 1 ? dates[0] : "";
+    const target = date ? dateFormatter.format(fromKey(date)) : dates.length + " 天的日记";
+    showToast("已将 " + ids.length + " 条随手记加入 " + target, { type: "merge", date, dates, ids });
   });
+}
+
+function previewBatchMerge() {
+  if (busy || closing || !selected.size) return;
+  batchMergeGroups = new Map();
+  for (const note of book.notes) {
+    if (!selected.has(note.id)) continue;
+    const date = note.createdAt.slice(0, 10);
+    const ids = batchMergeGroups.get(date) ?? [];
+    ids.push(note.id);
+    batchMergeGroups.set(date, ids);
+  }
+  const rows = [...batchMergeGroups].sort(([a], [b]) => a.localeCompare(b)).map(([date, ids]) => {
+    const row = el("li");
+    row.append(el("span", "", calendarDayLabel(fromKey(date), false)), el("span", "", ids.length + " 条"));
+    return row;
+  });
+  $("batch-merge-dates").replaceChildren(...rows);
+  $("batch-merge-error").hidden = true;
+  batchMergeDialog.showModal();
 }
 
 function openDatePicker({ ids = [], month = monthStart(activeDate), jump = false } = {}) {
@@ -1347,6 +1382,12 @@ $("cancel-edit").addEventListener("click", () => editDialog.close());
 
 $("open-merge").addEventListener("click", () => attachNotes(activeDate, [...selected]));
 $("choose-merge-date").addEventListener("click", () => chooseMergeDate([...selected]));
+$("merge-by-day").addEventListener("click", previewBatchMerge);
+$("close-batch-merge").addEventListener("click", () => batchMergeDialog.close());
+$("confirm-batch-merge").addEventListener("click", () => {
+  $("batch-merge-error").hidden = true;
+  attachGroups(batchMergeGroups, "MergeNotesByCreatedDate", [...batchMergeGroups.values()].flat());
+});
 $("close-date").addEventListener("click", () => dateDialog.close());
 $("open-review").addEventListener("click", () => openReview(visibleMonth));
 $("picker-review").addEventListener("click", () => {
@@ -1408,7 +1449,7 @@ $("undo-merge").addEventListener("click", () => {
   if (action?.type !== "merge") return;
   runAction(async () => {
     const before = await applyNoteChange("UndoMerge");
-    if (activeDate === action.date) renderDiary(activeDate);
+    if (action.dates.includes(activeDate)) renderDiary(activeDate);
     else {
       renderCalendar();
       renderRecent();
@@ -1422,7 +1463,7 @@ $("restore-toast").addEventListener("click", () => {
   if (toastAction?.type === "trash") restoreNote(toastAction.id);
 });
 $("view-toast").addEventListener("click", () => {
-  if (toastAction?.type !== "merge") return;
+  if (toastAction?.type !== "merge" || !toastAction.date) return;
   if (mobileNotesOpen) setNotesOpen(false);
   openDate(toastAction.date);
 });

@@ -37,10 +37,14 @@ type Daybook struct {
 }
 
 type noteMerge struct {
-	date string
-	ids  []string
-	old  Diary
-	new  Diary
+	date    string
+	oldBody string
+	newBody string
+}
+
+type noteBatchMerge struct {
+	diaries []noteMerge
+	ids     map[string]bool
 }
 
 type DiaryService struct {
@@ -48,7 +52,7 @@ type DiaryService struct {
 	path           string
 	data           Daybook
 	loadError      error
-	lastMerge      *noteMerge
+	lastMerge      *noteBatchMerge
 	pendingImport  *backupImport
 	frontendReady  atomic.Bool
 	closeWindow    func()
@@ -229,6 +233,19 @@ func (s *DiaryService) MergeNotes(date string, ids []string) (Daybook, error) {
 	if err := validateDate(date); err != nil {
 		return Daybook{}, err
 	}
+	return s.mergeNotes(ids, func(Note) string { return date })
+}
+
+func (s *DiaryService) MergeNotesByCreatedDate(ids []string) (Daybook, error) {
+	return s.mergeNotes(ids, func(note Note) string {
+		if note.CreatedAt.IsZero() {
+			return ""
+		}
+		return note.CreatedAt.Format(time.DateOnly)
+	})
+}
+
+func (s *DiaryService) mergeNotes(ids []string, destination func(Note) string) (Daybook, error) {
 	selected := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		selected[id] = true
@@ -242,12 +259,7 @@ func (s *DiaryService) MergeNotes(date string, ids []string) (Daybook, error) {
 		return Daybook{}, s.loadError
 	}
 	next := s.copyData()
-	old := findDiary(next, date)
-	diary := old
-	parts := make([]string, 0, len(selected)+1)
-	if strings.TrimSpace(diary.Body) != "" {
-		parts = append(parts, diary.Body)
-	}
+	groups := make(map[string][]string)
 	count := 0
 	for i, note := range next.Notes {
 		if !selected[note.ID] {
@@ -259,19 +271,37 @@ func (s *DiaryService) MergeNotes(date string, ids []string) (Daybook, error) {
 		if note.DiaryDate != "" {
 			return Daybook{}, errors.New("选中的随手记已经整理过")
 		}
+		date := destination(note)
+		if err := validateDate(date); err != nil {
+			return Daybook{}, err
+		}
 		next.Notes[i].DiaryDate = date
-		parts = append(parts, note.Text)
+		groups[date] = append(groups[date], note.Text)
 		count++
 	}
 	if count != len(selected) {
 		return Daybook{}, errors.New("找不到选中的随手记")
 	}
-	diary.Body = strings.Join(parts, "\n\n")
-	setDiary(&next, diary)
+	dates := make([]string, 0, len(groups))
+	for date := range groups {
+		dates = append(dates, date)
+	}
+	slices.Sort(dates)
+	diaries := make([]noteMerge, 0, len(dates))
+	for _, date := range dates {
+		diary := findDiary(next, date)
+		oldBody := diary.Body
+		diary.Body = strings.Join(groups[date], "\n\n")
+		if strings.TrimSpace(oldBody) != "" {
+			diary.Body = oldBody + "\n\n" + diary.Body
+		}
+		setDiary(&next, diary)
+		diaries = append(diaries, noteMerge{date: date, oldBody: oldBody, newBody: diary.Body})
+	}
 	if err := s.persist(next); err != nil {
 		return Daybook{}, err
 	}
-	s.lastMerge = &noteMerge{date: date, ids: slices.Clone(ids), old: old, new: diary}
+	s.lastMerge = &noteBatchMerge{diaries: diaries, ids: selected}
 	return s.data, nil
 }
 
@@ -283,17 +313,19 @@ func (s *DiaryService) UndoMerge() (Daybook, error) {
 		return Daybook{}, errors.New("没有可撤销的整理")
 	}
 	next := s.copyData()
-	if findDiary(next, merge.date).Body != merge.new.Body {
-		return Daybook{}, errors.New("这篇日记的正文已修改，请在正文中手动调整")
+	for _, entry := range merge.diaries {
+		diary := findDiary(next, entry.date)
+		if diary.Body != entry.newBody {
+			return Daybook{}, errors.New("有日记的正文已修改，请在正文中手动调整")
+		}
+		diary.Body = entry.oldBody
+		setDiary(&next, diary)
 	}
 	for i, note := range next.Notes {
-		if slices.Contains(merge.ids, note.ID) {
+		if merge.ids[note.ID] {
 			next.Notes[i].DiaryDate = ""
 		}
 	}
-	diary := findDiary(next, merge.date)
-	diary.Body = merge.old.Body
-	setDiary(&next, diary)
 	if err := s.persist(next); err != nil {
 		return Daybook{}, err
 	}

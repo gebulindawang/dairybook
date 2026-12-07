@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestDiaryFavoriteSurvivesEditsAndReopen(t *testing.T) {
@@ -119,6 +120,67 @@ func TestMergeNotesPersistsDiaryAndCanUndo(t *testing.T) {
 	}
 	if findDiary(undone, date).Body != "已有正文" || undone.Notes[0].DiaryDate != "" || undone.Notes[1].DiaryDate != "" {
 		t.Fatalf("undo did not restore the diary and note statuses: %+v", undone)
+	}
+}
+
+func TestMergeNotesByCreatedDateAndUndoAsOneBatch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "daybook.json")
+	zone := time.FixedZone("UTC+08", 8*60*60)
+	const first = "2026-12-07"
+	const second = "2026-12-08"
+	if err := writeDaybook(path, Daybook{
+		Diaries: []Diary{{Date: first, Body: "已有正文", Mood: "calm"}},
+		Notes: []Note{
+			{ID: "a", Text: "07 日第一条", CreatedAt: time.Date(2026, 12, 7, 0, 10, 0, 0, zone)},
+			{ID: "b", Text: "07 日第二条", CreatedAt: time.Date(2026, 12, 7, 8, 0, 0, 0, zone)},
+			{ID: "c", Text: "08 日", CreatedAt: time.Date(2026, 12, 8, 0, 10, 0, 0, zone)},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := openDaybook(path)
+	if _, err := service.MergeNotesByCreatedDate([]string{"a", "unknown"}); err == nil {
+		t.Fatal("accepted a missing note")
+	}
+	book, err := service.MergeNotesByCreatedDate([]string{"c", "b", "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diary := findDiary(book, first); diary.Body != "已有正文\n\n07 日第一条\n\n07 日第二条" || diary.Mood != "calm" {
+		t.Fatalf("unexpected first diary: %+v", diary)
+	}
+	if diary := findDiary(book, second); diary.Body != "08 日" || book.Notes[2].DiaryDate != second {
+		t.Fatalf("unexpected second diary: %+v", diary)
+	}
+	if _, err := service.SetDiaryTags(second, []string{"标签"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetDiaryMood(second, "bright"); err != nil {
+		t.Fatal(err)
+	}
+	undone, err := service.UndoMerge()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diary := findDiary(undone, second); diary.Body != "" || diary.Mood != "bright" || !slices.Equal(diary.Tags, []string{"标签"}) {
+		t.Fatalf("undo lost later metadata: %+v", diary)
+	}
+	if findDiary(undone, first).Body != "已有正文" || undone.Notes[0].DiaryDate != "" || undone.Notes[2].DiaryDate != "" {
+		t.Fatalf("batch not fully undone: %+v", undone)
+	}
+	merged, err := service.MergeNotesByCreatedDate([]string{"a", "c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SaveDiary(second, "追加编辑", "另一篇已修改"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.UndoMerge(); err == nil {
+		t.Fatal("accepted undo after a second diary was edited")
+	}
+	reopened, err := openDaybook(path).Load()
+	if err != nil || findDiary(reopened, first).Body != findDiary(merged, first).Body || reopened.Notes[0].DiaryDate != first {
+		t.Fatalf("rejected undo changed the first diary: %+v, %v", reopened, err)
 	}
 }
 
