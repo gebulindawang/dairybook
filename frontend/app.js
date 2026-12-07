@@ -1,6 +1,7 @@
 import { Call, Events } from "/wails/runtime.js";
 import { createCommandPalette } from "./command-palette.js";
 import { createWritingTimer } from "./writing-timer.js";
+import { findEditorMatch } from "./editor-search.js";
 import {
   changeNoteTab, confirmSave, markCalendarDay, openWorkspace, pressButton, revealPane,
   revealToast, setUpCover, turnDiary, turnMonth,
@@ -1112,6 +1113,11 @@ function searchResultText(className, text, pattern) {
   return node;
 }
 
+function searchPattern(terms) {
+  const escapedTerms = [...terms].sort((a, b) => b.length - a.length).map((term) => term.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&"));
+  return escapedTerms.length ? new RegExp("(" + escapedTerms.join("|") + ")", "giu") : null;
+}
+
 function renderSearch() {
   const terms = searchTerms();
   const matches = searchItems(terms);
@@ -1122,8 +1128,7 @@ function renderSearch() {
   $("search-favorites").setAttribute("aria-pressed", String(searchScope === "favorites"));
   $("search-memories").setAttribute("aria-pressed", String(searchScope === "memories"));
   $("search-summary").textContent = searchSummary(terms, matches.length, context);
-  const escapedTerms = terms.map((term) => term.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&"));
-  const pattern = terms.length ? new RegExp("(" + escapedTerms.join("|") + ")", "giu") : null;
+  const pattern = searchPattern(terms);
   const rows = searchHits.map((item, index) => {
     const button = el("button", "search-result");
     const label = item.type === "diary" ? (item.favorite ? "已收藏" : item.mood || "日记") : (item.view === "archived" ? "已整理" : "待整理");
@@ -1164,12 +1169,13 @@ function openSearch(scope = "all", tag = "") {
 function openSearchResult(index) {
   const item = searchHits[index];
   if (!item || busy || closing) return;
+  const pattern = searchPattern(searchTerms());
   searchDialog.close();
   runAction(() => {
     if (item.type === "diary") {
       if (mobileNotesOpen) setNotesOpen(false);
       renderDiary(item.date);
-      body.focus();
+      if (!findEditorMatch(body, pattern) && !findEditorMatch(title, pattern)) body.focus();
       return;
     }
     if (focusMode && !mobileLayout.matches) setFocusMode(false);
@@ -1178,9 +1184,27 @@ function openSearchResult(index) {
     const card = [...$("note-list").children].find((node) => node.dataset.noteId === item.id);
     if (!card) return;
     card.classList.add("note-highlight");
-    card.scrollIntoView({ block: "nearest" });
-    card.querySelector("button")?.focus({ preventScroll: true });
-    setTimeout(() => card.classList.remove("note-highlight"), 2500);
+    const content = card.querySelector(".note-content");
+    const text = content.textContent;
+    const marked = searchResultText("", text, pattern);
+    const match = marked.querySelector("mark");
+    if (match) {
+      content.replaceChildren(...marked.childNodes);
+      match.tabIndex = -1;
+      match.scrollIntoView({ block: "center" });
+      match.focus({ preventScroll: true });
+    } else {
+      card.scrollIntoView({ block: "nearest" });
+      card.querySelector("button")?.focus({ preventScroll: true });
+    }
+    setTimeout(() => {
+      card.classList.remove("note-highlight");
+      if (match && content.contains(match)) {
+        const hadFocus = document.activeElement === match;
+        content.textContent = text;
+        if (hadFocus) card.querySelector("button")?.focus({ preventScroll: true });
+      }
+    }, 2500);
   });
 }
 

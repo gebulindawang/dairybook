@@ -609,7 +609,7 @@ dialog textarea::placeholder { color: var(--muted); }
 .search-result-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 13px; }
 .search-result-meta, .search-result-preview { color: var(--muted); font-size: 11px; }
 .search-result-preview { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.search-result mark { color: var(--accent-ink); background: var(--accent-wash); border-radius: 3px; }
+.search-result mark, .note-content mark { color: var(--accent-ink); background: var(--accent-wash); border-radius: 3px; }
 .command-list { padding-bottom: 5px; }
 .command-list .search-result { align-items: center; min-height: 36px; }
 .command-shortcut { padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 10px; white-space: nowrap; }
