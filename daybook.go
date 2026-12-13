@@ -40,13 +40,12 @@ type Daybook struct {
 }
 
 type noteMerge struct {
-	date    string
 	oldBody string
 	newBody string
 }
 
 type noteBatchMerge struct {
-	diaries []noteMerge
+	diaries map[string]noteMerge
 	ids     map[string]bool
 }
 
@@ -70,7 +69,7 @@ func openDaybook(path string) *DiaryService {
 		return service
 	}
 	if err == nil {
-		err = json.Unmarshal(contents, &service.data)
+		service.data, err = decodeDaybook(contents)
 	}
 	if err != nil {
 		service.loadError = fmt.Errorf("无法读取本地日记文件 %s：%w", path, err)
@@ -103,7 +102,7 @@ func (s *DiaryService) AddNote(text string) (Daybook, error) {
 		return Daybook{}, errors.New("请先写下随手记")
 	}
 	return s.change(func(next *Daybook) error {
-		next.Notes = append(next.Notes, Note{ID: rand.Text(), Text: text, CreatedAt: time.Now()})
+		next.Notes = append(slices.Clip(next.Notes), Note{ID: rand.Text(), Text: text, CreatedAt: time.Now()})
 		empty := ""
 		next.NoteDraft = &empty
 		return nil
@@ -112,6 +111,9 @@ func (s *DiaryService) AddNote(text string) (Daybook, error) {
 
 func (s *DiaryService) SaveNoteDraft(text string) error {
 	_, err := s.change(func(next *Daybook) error {
+		if next.NoteDraft != nil && *next.NoteDraft == text {
+			return errUnchanged
+		}
 		next.NoteDraft = &text
 		return nil
 	})
@@ -123,13 +125,16 @@ func (s *DiaryService) EditNote(id, text string) (Daybook, error) {
 	if text == "" {
 		return Daybook{}, errors.New("随手记不能为空")
 	}
-	return s.change(func(next *Daybook) error {
+	return s.changeNotes(func(next *Daybook) error {
 		index := slices.IndexFunc(next.Notes, func(note Note) bool { return note.ID == id })
 		if index < 0 {
 			return errors.New("找不到这条随手记")
 		}
 		if next.Notes[index].TrashedAt != nil {
 			return errors.New("请先恢复这条随手记，再编辑")
+		}
+		if next.Notes[index].Text == text {
+			return errUnchanged
 		}
 		next.Notes[index].Text = text
 		return nil
@@ -141,7 +146,7 @@ func (s *DiaryService) TrashNote(id string) (Daybook, error) {
 }
 
 func (s *DiaryService) SetNotePinned(id string, pinned bool) (Daybook, error) {
-	return s.change(func(next *Daybook) error {
+	return s.changeNotes(func(next *Daybook) error {
 		index := slices.IndexFunc(next.Notes, func(note Note) bool { return note.ID == id })
 		if index < 0 {
 			return errors.New("找不到这条随手记")
@@ -149,6 +154,9 @@ func (s *DiaryService) SetNotePinned(id string, pinned bool) (Daybook, error) {
 		note := &next.Notes[index]
 		if note.TrashedAt != nil || note.DiaryDate != "" {
 			return errors.New("只有待整理的随手记可以置顶")
+		}
+		if note.Pinned == pinned {
+			return errUnchanged
 		}
 		note.Pinned = pinned
 		return nil
@@ -176,13 +184,15 @@ func (s *DiaryService) setNotesTrashedAt(ids []string, timestamp *time.Time) (Da
 	for _, id := range ids {
 		selected[id] = true
 	}
-	return s.change(func(next *Daybook) error {
+	return s.changeNotes(func(next *Daybook) error {
+		changed := false
 		for index := range next.Notes {
 			note := &next.Notes[index]
 			if !selected[note.ID] {
 				continue
 			}
-			if timestamp == nil || note.TrashedAt == nil {
+			if (timestamp != nil) != (note.TrashedAt != nil) {
+				changed = true
 				note.TrashedAt = timestamp
 			}
 			delete(selected, note.ID)
@@ -190,82 +200,79 @@ func (s *DiaryService) setNotesTrashedAt(ids []string, timestamp *time.Time) (Da
 		if len(selected) > 0 {
 			return errors.New("找不到选中的随手记")
 		}
+		if !changed {
+			return errUnchanged
+		}
 		return nil
 	})
 }
 
 func (s *DiaryService) SaveDiary(date, title, body string) (Diary, error) {
-	if err := validateDate(date); err != nil {
-		return Diary{}, err
-	}
-	diary := Diary{Date: date, Title: title, Body: body}
-	_, err := s.change(func(next *Daybook) error {
-		existing := findDiary(*next, date)
-		if clearedDiaryText(existing, diary) {
-			addVersion(next, existing)
-		}
-		diary.Favorite = existing.Favorite && diary.hasText()
-		diary.Mood = existing.Mood
-		diary.Tags = existing.Tags
-		diary = setDiary(next, diary)
+	return s.editDiary(date, func(diary *Diary) error {
+		diary.Title, diary.Body = title, body
 		return nil
 	})
-	return diary, err
 }
 
 func (s *DiaryService) SetDiaryFavorite(date string, favorite bool) (Diary, error) {
-	if err := validateDate(date); err != nil {
-		return Diary{}, err
-	}
-	var diary Diary
-	_, err := s.change(func(next *Daybook) error {
-		diary = findDiary(*next, date)
+	return s.editDiary(date, func(diary *Diary) error {
 		if !diary.hasText() {
 			return errors.New("请先写下日记，再收藏")
 		}
 		diary.Favorite = favorite
-		setDiary(next, diary)
 		return nil
 	})
-	return diary, err
 }
 
 func (s *DiaryService) SetDiaryMood(date, mood string) (Diary, error) {
-	if err := validateDate(date); err != nil {
-		return Diary{}, err
-	}
 	if mood != "" && diaryMoodLabels[mood] == "" {
 		return Diary{}, errors.New("请选择有效的心情")
 	}
-	var diary Diary
-	_, err := s.change(func(next *Daybook) error {
-		diary = findDiary(*next, date)
+	return s.editDiary(date, func(diary *Diary) error {
 		diary.Mood = mood
-		diary = setDiary(next, diary)
 		return nil
 	})
-	return diary, err
 }
 
 func (s *DiaryService) SetDiaryTags(date string, tags []string) (Diary, error) {
-	if err := validateDate(date); err != nil {
-		return Diary{}, err
-	}
 	tags, err := normalizeTags(tags)
 	if err != nil {
 		return Diary{}, err
 	}
-	var diary Diary
-	_, err = s.change(func(next *Daybook) error {
-		diary = findDiary(*next, date)
+	return s.editDiary(date, func(diary *Diary) error {
 		if !diary.hasText() && diary.Mood == "" {
 			return errors.New("请先写日记或记录心情，再添加标签")
 		}
 		diary.Tags = tags
+		return nil
+	})
+}
+
+func (s *DiaryService) editDiary(date string, edit func(*Diary) error) (Diary, error) {
+	if err := validateDate(date); err != nil {
+		return Diary{}, err
+	}
+	var diary Diary
+	_, err := s.change(func(next *Daybook) error {
+		before := findDiary(*next, date)
+		diary = before
+		if err := edit(&diary); err != nil {
+			return err
+		}
+		if before.Title == diary.Title && before.Body == diary.Body && before.Mood == diary.Mood &&
+			before.Favorite == diary.Favorite && slices.Equal(before.Tags, diary.Tags) {
+			return errUnchanged
+		}
+		if clearedDiaryText(before, diary) {
+			addVersion(next, before)
+		}
 		diary = setDiary(next, diary)
 		return nil
 	})
-	return diary, err
+	if err != nil {
+		return Diary{}, err
+	}
+	return diary, nil
 }
 
 func normalizeTags(tags []string) ([]string, error) {
@@ -338,21 +345,31 @@ func (s *DiaryService) mergeNotes(ids []string, destination func(Note) string) (
 	if count != len(selected) {
 		return Daybook{}, errors.New("找不到选中的随手记")
 	}
+	// Walk existing diaries once even when each note belongs to a different day.
+	diaries := make(map[string]noteMerge, len(groups))
+	for i := range next.Diaries {
+		diary := &next.Diaries[i]
+		texts, ok := groups[diary.Date]
+		if !ok {
+			continue
+		}
+		oldBody := diary.Body
+		diary.Body = strings.Join(texts, "\n\n")
+		if strings.TrimSpace(oldBody) != "" {
+			diary.Body = oldBody + "\n\n" + diary.Body
+		}
+		diaries[diary.Date] = noteMerge{oldBody: oldBody, newBody: diary.Body}
+		delete(groups, diary.Date)
+	}
 	dates := make([]string, 0, len(groups))
 	for date := range groups {
 		dates = append(dates, date)
 	}
 	slices.Sort(dates)
-	diaries := make([]noteMerge, 0, len(dates))
 	for _, date := range dates {
-		diary := findDiary(next, date)
-		oldBody := diary.Body
-		diary.Body = strings.Join(groups[date], "\n\n")
-		if strings.TrimSpace(oldBody) != "" {
-			diary.Body = oldBody + "\n\n" + diary.Body
-		}
-		setDiary(&next, diary)
-		diaries = append(diaries, noteMerge{date: date, oldBody: oldBody, newBody: diary.Body})
+		body := strings.Join(groups[date], "\n\n")
+		next.Diaries = append(next.Diaries, Diary{Date: date, Body: body})
+		diaries[date] = noteMerge{newBody: body}
 	}
 	if err := s.persist(next); err != nil {
 		return Daybook{}, err
@@ -369,14 +386,29 @@ func (s *DiaryService) UndoMerge() (Daybook, error) {
 		return Daybook{}, errors.New("没有可撤销的整理")
 	}
 	next := s.copyData()
-	for _, entry := range merge.diaries {
-		diary := findDiary(next, entry.date)
-		if diary.Body != entry.newBody {
-			return Daybook{}, errors.New("有日记的正文已修改，请在正文中手动调整")
+	restored := 0
+	kept := next.Diaries[:0]
+	for _, diary := range next.Diaries {
+		if entry, ok := merge.diaries[diary.Date]; ok {
+			if diary.Body != entry.newBody {
+				return Daybook{}, errors.New("有日记的正文已修改，请在正文中手动调整")
+			}
+			restored++
+			diary.Body = entry.oldBody
+			if !diary.hasText() {
+				if diary.Mood == "" {
+					continue
+				}
+				diary.Favorite = false
+			}
 		}
-		diary.Body = entry.oldBody
-		setDiary(&next, diary)
+		kept = append(kept, diary)
 	}
+	if restored != len(merge.diaries) {
+		return Daybook{}, errors.New("有日记的正文已修改，请在正文中手动调整")
+	}
+	clear(next.Diaries[len(kept):])
+	next.Diaries = kept
 	for i, note := range next.Notes {
 		if merge.ids[note.ID] {
 			next.Notes[i].DiaryDate = ""
@@ -393,7 +425,7 @@ func (s *DiaryService) copyData() Daybook {
 	return Daybook{
 		Notes:     slices.Clone(s.data.Notes),
 		Diaries:   slices.Clone(s.data.Diaries),
-		History:   slices.Clone(s.data.History),
+		History:   slices.Clip(s.data.History),
 		NoteDraft: s.data.NoteDraft,
 	}
 }
@@ -403,14 +435,28 @@ func (book Daybook) currentView() Daybook {
 	return book
 }
 
+var errUnchanged = errors.New("no change")
+
+func (s *DiaryService) changeNotes(apply func(*Daybook) error) (Daybook, error) {
+	return s.change(func(next *Daybook) error {
+		next.Notes = slices.Clone(next.Notes)
+		return apply(next)
+	})
+}
+
+// Published slices are immutable: a Wails response or export may still be reading
+// the previous snapshot. Clone only the slice being edited, before modifying it.
 func (s *DiaryService) change(apply func(*Daybook) error) (Daybook, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.loadError != nil {
 		return Daybook{}, s.loadError
 	}
-	next := s.copyData()
+	next := s.data
 	if err := apply(&next); err != nil {
+		if err == errUnchanged {
+			return s.data.currentView(), nil
+		}
 		return Daybook{}, err
 	}
 	if err := s.persist(next); err != nil {
@@ -424,13 +470,14 @@ func (s *DiaryService) persist(next Daybook) error {
 		return fmt.Errorf("无法保存到 %s：%w", s.path, err)
 	}
 	s.data = next
+	s.pendingImport = nil
 	return nil
 }
 
 func writeDaybook(path string, data Daybook) error {
 	return writeAtomically(path, func(file *os.File) error {
 		encoder := json.NewEncoder(file)
-		encoder.SetIndent("", "  ")
+		encoder.SetEscapeHTML(false)
 		return encoder.Encode(data)
 	})
 }
@@ -478,6 +525,7 @@ func (diary Diary) hasText() bool {
 }
 
 func setDiary(book *Daybook, diary Diary) Diary {
+	book.Diaries = slices.Clone(book.Diaries)
 	index := slices.IndexFunc(book.Diaries, func(existing Diary) bool { return existing.Date == diary.Date })
 	if !diary.hasText() {
 		diary.Favorite = false

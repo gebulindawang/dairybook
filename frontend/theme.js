@@ -3,6 +3,8 @@
   const appearance = { name: "appearance", key: "daybook.appearance", values: ["system", "light", "dark"], apply: applyAppearance };
   const settings = [
     appearance,
+    { name: "cover", key: "daybook.cover", values: ["forest", "lake"], apply(value) { document.documentElement.dataset.cover = value; } },
+    { name: "paper", key: "daybook.paper", values: ["lined", "plain"], apply(value) { document.documentElement.dataset.paper = value; } },
     { name: "text-size", key: "daybook.text-size", values: ["standard", "small", "large"], apply: applyTextSize },
   ];
 

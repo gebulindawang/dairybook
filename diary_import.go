@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 type BackupPreview struct {
@@ -51,6 +52,14 @@ func (s *DiaryService) PreviewBackupImport() (*BackupPreview, error) {
 	return &preview, nil
 }
 
+func (s *DiaryService) CancelBackupImport(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pendingImport != nil && s.pendingImport.preview.ID == id {
+		s.pendingImport = nil
+	}
+}
+
 func (s *DiaryService) ImportBackup(id string) (Daybook, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -81,26 +90,30 @@ func readBackup(path string) (Daybook, error) {
 	if err != nil {
 		return Daybook{}, fmt.Errorf("无法读取备份：%w", err)
 	}
-	var data struct {
-		Notes     json.RawMessage `json:"notes"`
-		Diaries   json.RawMessage `json:"diaries"`
-		History   []DiaryVersion  `json:"history"`
-		NoteDraft *string         `json:"noteDraft"`
-	}
-	if err := json.Unmarshal(raw, &data); err != nil || data.Notes == nil || data.Diaries == nil {
-		return Daybook{}, errors.New("文件不是有效的哥布林日记备份")
+	return decodeDaybook(raw)
+}
+
+func decodeDaybook(raw []byte) (Daybook, error) {
+	if !utf8.Valid(raw) {
+		return Daybook{}, errors.New("日记文件不是有效的 UTF-8 文本")
 	}
 	var book Daybook
-	book.History = data.History
-	book.NoteDraft = data.NoteDraft
-	if json.Unmarshal(data.Notes, &book.Notes) != nil || json.Unmarshal(data.Diaries, &book.Diaries) != nil {
-		return Daybook{}, errors.New("备份里的日记或随手记格式不正确")
+	if err := json.Unmarshal(raw, &book); err != nil {
+		return Daybook{}, fmt.Errorf("日记文件格式不正确：%w", err)
+	}
+	if book.Notes == nil || book.Diaries == nil {
+		// Older exports may encode empty slices as null. Missing fields, on the
+		// other hand, must not turn an unrelated file into a writable empty book.
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil || fields["notes"] == nil || fields["diaries"] == nil {
+			return Daybook{}, errors.New("文件缺少日记或随手记列表")
+		}
 	}
 	dates := make(map[string]bool, len(book.Diaries))
 	for index, diary := range book.Diaries {
 		if validateDate(diary.Date) != nil || dates[diary.Date] ||
 			(diary.Mood != "" && diaryMoodLabels[diary.Mood] == "") || (!diary.hasText() && diary.Mood == "") {
-			return Daybook{}, errors.New("备份包含空白、无效或重复日期的日记")
+			return Daybook{}, errors.New("文件包含空白、无效或重复日期的日记")
 		}
 		tags, err := normalizeTags(diary.Tags)
 		if err != nil {
@@ -113,7 +126,7 @@ func readBackup(path string) (Daybook, error) {
 	for _, note := range book.Notes {
 		if strings.TrimSpace(note.ID) == "" || ids[note.ID] || note.CreatedAt.IsZero() ||
 			strings.TrimSpace(note.Text) == "" || (note.DiaryDate != "" && validateDate(note.DiaryDate) != nil) {
-			return Daybook{}, errors.New("备份包含无效或重复的随手记")
+			return Daybook{}, errors.New("文件包含无效或重复的随手记")
 		}
 		ids[note.ID] = true
 	}
@@ -121,7 +134,7 @@ func readBackup(path string) (Daybook, error) {
 	for _, version := range book.History {
 		if strings.TrimSpace(version.ID) == "" || versionIDs[version.ID] || version.SavedAt.IsZero() ||
 			validateDate(version.Date) != nil || !(Diary{Title: version.Title, Body: version.Body}).hasText() {
-			return Daybook{}, errors.New("备份包含无效或重复的日记版本")
+			return Daybook{}, errors.New("文件包含无效或重复的日记版本")
 		}
 		versionIDs[version.ID] = true
 	}
@@ -131,15 +144,15 @@ func readBackup(path string) (Daybook, error) {
 // With no destination, count the changes without applying them.
 func mergeBackup(destination *Daybook, current, source Daybook) BackupPreview {
 	var preview BackupPreview
-	dates := make(map[string]Diary, len(current.Diaries))
+	dates := make(map[string]string, len(current.Diaries))
 	for _, diary := range current.Diaries {
-		dates[diary.Date] = diary
+		dates[diary.Date] = diary.Body
 	}
 	matchedBodies := make(map[string]bool)
 	for _, diary := range source.Diaries {
 		if original, found := dates[diary.Date]; found {
 			preview.SkippedDiary++
-			matchedBodies[diary.Date] = original.Body == diary.Body
+			matchedBodies[diary.Date] = original == diary.Body
 			continue
 		}
 		preview.Diaries++

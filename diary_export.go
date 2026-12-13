@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +18,7 @@ func (s *DiaryService) ExportMarkdown(date string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	diaries := slices.Clone(book.Diaries)
+	diaries := book.Diaries
 	name := "哥布林日记.md"
 	if date != "" {
 		if err := validateDate(date); err != nil {
@@ -34,8 +36,7 @@ func (s *DiaryService) ExportMarkdown(date string) (bool, error) {
 	}
 	return s.saveExport(name, "md", func(path string) error {
 		return writeAtomically(path, func(file *os.File) error {
-			_, err := file.WriteString(markdownDiaries(diaries))
-			return err
+			return writeMarkdown(file, diaries)
 		})
 	})
 }
@@ -82,9 +83,13 @@ func (s *DiaryService) saveExport(name, extension string, write func(string) err
 	return true, nil
 }
 
-func markdownDiaries(diaries []Diary) string {
-	slices.SortFunc(diaries, func(a, b Diary) int { return strings.Compare(a.Date, b.Date) })
-	var result strings.Builder
+func writeMarkdown(w io.Writer, diaries []Diary) error {
+	if len(diaries) > 1 {
+		diaries = slices.Clone(diaries)
+		slices.SortFunc(diaries, func(a, b Diary) int { return strings.Compare(a.Date, b.Date) })
+	}
+	// bufio retains the first write error and returns it from Flush.
+	result := bufio.NewWriterSize(w, 64*1024)
 	for i, diary := range diaries {
 		if i > 0 {
 			result.WriteString("\n---\n\n")
@@ -110,7 +115,7 @@ func markdownDiaries(diaries []Diary) string {
 			}
 		}
 	}
-	return result.String()
+	return result.Flush()
 }
 
 var diaryMoodLabels = map[string]string{

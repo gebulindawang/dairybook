@@ -7,10 +7,10 @@
 }
 
 .note-motion-slip {
-  --slip-light: #eef1ff;
-  --slip-dark: #bcc8f4;
-  --slip-fold: #909fdf;
-  --slip-ink: #5263a5;
+  --slip-light: #ecf3e6;
+  --slip-dark: #bad8c4;
+  --slip-fold: #80af93;
+  --slip-ink: #396248;
   position: absolute;
   left: 0;
   top: 0;
@@ -36,7 +36,7 @@
 
 .note-motion-slip::before {
   inset: 0;
-  border: 1px solid #7d8eca5f;
+  border: 1px solid #6990745f;
   border-radius: 3px 0 5px 3px;
   background:
     repeating-linear-gradient(111deg, #2f384606 0 1px, transparent 1px 4px),
@@ -75,7 +75,7 @@
   height: 15px;
   margin: -7.5px -24px;
   border-radius: 50%;
-  background: radial-gradient(ellipse closest-side, #768ad480 3%, #a9b8e855 55%, transparent 100%);
+  background: radial-gradient(ellipse closest-side, #71b58b80 3%, #a3cdb155 55%, transparent 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {

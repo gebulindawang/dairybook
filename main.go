@@ -12,14 +12,10 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-//go:embed frontend
+//go:embed frontend/index.html frontend/*.css frontend/*.js frontend/assets/*.jpg
 var assets embed.FS
 
 func main() {
-	frontend, err := fs.Sub(assets, "frontend")
-	if err != nil {
-		log.Fatal(err)
-	}
 	dir := os.Getenv("DAYBOOK_DATA_DIR")
 	if dir == "" {
 		configDir, err := os.UserConfigDir()
@@ -27,6 +23,10 @@ func main() {
 			log.Fatal(err)
 		}
 		dir = filepath.Join(configDir, "GoblinDaybook")
+	}
+	frontend, err := fs.Sub(assets, "frontend")
+	if err != nil {
+		log.Fatal(err)
 	}
 	service := openDaybook(filepath.Join(dir, "daybook.json"))
 	var window *application.WebviewWindow
@@ -49,7 +49,7 @@ func main() {
 	})
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "哥布林日记", URL: "/", Width: 1200, Height: 780,
-		MinWidth: 890, MinHeight: 570, BackgroundColour: application.NewRGB(245, 246, 250),
+		MinWidth: 890, MinHeight: 570, BackgroundColour: application.NewRGB(244, 244, 236),
 	})
 	service.chooseSavePath = func(filename, extension string) (string, error) {
 		path, err := app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{

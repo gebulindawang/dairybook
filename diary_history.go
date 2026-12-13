@@ -43,18 +43,19 @@ func (s *DiaryService) DiaryVersions(date string) ([]DiaryVersion, error) {
 	return versionsFor(book, date), nil
 }
 
-func addVersion(book *Daybook, diary Diary) {
+func addVersion(book *Daybook, diary Diary) bool {
 	if !diary.hasText() {
-		return
+		return false
 	}
 	for _, version := range book.History {
 		if version.Date == diary.Date && version.Title == diary.Title && version.Body == diary.Body {
-			return
+			return false
 		}
 	}
-	book.History = append(book.History, DiaryVersion{
+	book.History = append(slices.Clip(book.History), DiaryVersion{
 		ID: rand.Text(), Date: diary.Date, Title: diary.Title, Body: diary.Body, SavedAt: time.Now(),
 	})
+	return true
 }
 
 func (s *DiaryService) SaveDiaryVersion(date string) ([]DiaryVersion, error) {
@@ -67,8 +68,11 @@ func (s *DiaryService) SaveDiaryVersion(date string) ([]DiaryVersion, error) {
 		if !diary.hasText() {
 			return errors.New("请先写下日记，再保存版本")
 		}
-		addVersion(book, diary)
+		added := addVersion(book, diary)
 		versions = versionsFor(*book, date)
+		if !added {
+			return errUnchanged
+		}
 		return nil
 	})
 	return versions, err

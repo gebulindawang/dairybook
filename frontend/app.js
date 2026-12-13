@@ -1,6 +1,7 @@
 import { Call, Events } from "/wails/runtime.js";
 import { createCommandPalette } from "./command-palette.js";
 import { createWritingTimer } from "./writing-timer.js";
+import { createPager } from "./pager.js";
 import { findEditorMatch } from "./editor-search.js";
 import {
   changeNoteTab, confirmSave, markCalendarDay, openWorkspace, pressButton, revealPane,
@@ -41,7 +42,8 @@ const timeFormatter = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute
 const calendarFormatter = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" });
 const versionFormatter = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "medium" });
 
-let book = { notes: [], diaries: [] };
+const book = { notes: [], diaries: new Map() };
+let diaryDates = [];
 let activeDate = dateKey(new Date());
 let visibleMonth = fromKey(activeDate);
 visibleMonth.setDate(1);
@@ -64,7 +66,10 @@ let focusMode = false;
 let noteView = "pending";
 let notesCurrentOnly = false;
 let batchMode = false;
-let visibleNoteCount = 0;
+let filteredNotes = [];
+const notePager = createPager($("note-pager"), 40, (index) => {
+  renderNotePage(index, 0);
+});
 let pickerMonth;
 let pickerDate = "";
 let reviewMonth;
@@ -84,6 +89,11 @@ let templateIndex = 0;
 let searchScope = "all";
 let searchHits = [];
 let searchSelection = -1;
+let searchIndex;
+const searchPager = createPager($("search-pager"), 50, (index) => {
+  renderSearchPage(index);
+  searchInput.focus();
+});
 let loaded = false;
 let busy = false;
 let closing = false;
@@ -125,7 +135,7 @@ function el(tag, className, text) {
 }
 
 function diaryFor(date) {
-  return book.diaries.find((diary) => diary.date === date) ?? { date, title: "", body: "" };
+  return book.diaries.get(date) ?? { date, title: "", body: "" };
 }
 
 function hasDiary(diary) {
@@ -138,25 +148,42 @@ function hasDiaryText(diary) {
 
 function workingDiaries() {
   const draft = { ...savedDiary, date: activeDate, title: title.value, body: body.value };
-  const diaries = book.diaries.filter((diary) => diary.date !== activeDate);
+  const diaries = [];
+  for (const diary of book.diaries.values()) {
+    if (diary.date !== activeDate) diaries.push(diary);
+  }
   if (hasDiary(draft)) diaries.push(draft);
   return diaries;
 }
 
 function rememberDiary(diary) {
   if (diary.date === activeDate) savedDiary = diary;
-  book.diaries = book.diaries.filter((entry) => entry.date !== diary.date);
-  if (hasDiary(diary)) book.diaries.push(diary);
+  const recorded = book.diaries.has(diary.date);
+  if (hasDiary(diary)) {
+    book.diaries.set(diary.date, diary);
+    if (!recorded) diaryDates = [...book.diaries.keys()].sort().reverse();
+  } else if (recorded) {
+    book.diaries.delete(diary.date);
+    diaryDates = diaryDates.filter((date) => date !== diary.date);
+  }
 }
 
 function updateBook(data) {
-  book = { notes: data.notes ?? [], diaries: data.diaries ?? [] };
+  book.notes = data.notes ?? [];
+  book.diaries = new Map((data.diaries ?? []).map((diary) => [diary.date, diary]));
+  diaryDates = [...book.diaries.keys()].sort().reverse();
 }
 
 function renderCalendar(focusDate) {
   $("sidebar-month").textContent = calendarFormatter.format(visibleMonth);
   renderCalendarDays($("calendar-days"), visibleMonth, activeDate, focusDate);
   updateMonthButtons(visibleMonth, "previous-month", "next-month");
+  const last = new Date(visibleMonth);
+  last.setMonth(last.getMonth() + 1, 0);
+  const count = $("calendar-days").querySelectorAll(".has-diary:not(.outside)").length;
+  $("month-count").textContent = "已记录 " + count + " 天";
+  $("month-progress").max = last.getDate();
+  $("month-progress").value = count;
 }
 
 function renderCalendarDays(grid, month, selectedDate, focusDate) {
@@ -169,7 +196,6 @@ function renderCalendarDays(grid, month, selectedDate, focusDate) {
   const last = new Date(month);
   last.setMonth(last.getMonth() + 1, 0);
   const cellCount = Math.ceil((leadingDays + last.getDate()) / 7) * 7;
-  const recorded = new Map(book.diaries.map((diary) => [diary.date, diary]));
   const current = today();
   const days = [];
   for (let i = 0; i < cellCount; i++) {
@@ -180,7 +206,7 @@ function renderCalendarDays(grid, month, selectedDate, focusDate) {
     button.disabled = start.getFullYear() < 1 || start.getFullYear() > 9999;
     button.dataset.date = key;
     button.classList.toggle("outside", start.getMonth() !== month.getMonth());
-    const diary = recorded.get(key);
+    const diary = book.diaries.get(key);
     const mood = moods.get(diary?.mood);
     button.classList.toggle("has-diary", Boolean(diary));
     if (mood) button.dataset.mood = diary.mood;
@@ -232,14 +258,15 @@ function calendarDayLabel(date, hasDiary) {
 }
 
 function renderRecent() {
-  const recent = [...book.diaries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  const recent = diaryDates.slice(0, 6).map(diaryFor);
   const items = recent.map((diary) => {
     const button = el("button", "recent-item");
     button.type = "button";
     button.dataset.date = diary.date;
     if (diary.date === activeDate) button.setAttribute("aria-current", "true");
     const mood = moods.get(diary.mood);
-    const label = diary.title.trim() || diary.body.trim().split("\n")[0] || (mood ? "心情 · " + mood : "无标题日记");
+    if (mood) button.dataset.mood = diary.mood;
+    const label = diary.title.trim() || diary.body.trim().split("\n", 1)[0] || (mood ? "心情 · " + mood : "无标题日记");
     button.append(el("span", "recent-title", label), el("span", "recent-date", dateFormatter.format(fromKey(diary.date))));
     if (diary.favorite) button.setAttribute("aria-label", label + "，已收藏，" + calendarDayLabel(fromKey(diary.date), false));
     return button;
@@ -253,7 +280,7 @@ function renderRecent() {
 
 function pastDiaries() {
   const day = activeDate.slice(5);
-  return book.diaries.filter((diary) => diary.date < activeDate && diary.date.slice(5) === day);
+  return diaryDates.filter((date) => date < activeDate && date.endsWith(day)).map(diaryFor);
 }
 
 function renderDiary(date) {
@@ -269,7 +296,7 @@ function renderDiary(date) {
   savedDiary = diaryFor(date);
   title.value = savedDiary.title;
   body.value = savedDiary.body;
-  $("banner-weekday").textContent = current.getFullYear() + " 年 · " + weekdayFormatter.format(current);
+  $("banner-weekday").textContent = current.getFullYear() + " 年  ·  " + weekdayFormatter.format(current);
   $("banner-date").textContent = dateFormatter.format(current);
   $("today-tag").hidden = date !== today();
   if (toastAction?.type === "merge") $("view-toast").hidden = !toastAction.date || toastAction.date === date;
@@ -280,7 +307,13 @@ function renderDiary(date) {
   renderDiaryTags();
   renderCalendar();
   renderRecent();
-  renderNotes();
+  if (date === previousDate || (noteView === "archived" && notesCurrentOnly)) {
+    renderNotes({ reset: date !== previousDate });
+  } else {
+    const target = dateFormatter.format(current);
+    for (const button of $("note-list").querySelectorAll(".note-attach")) button.title = "加入 " + target + " 的日记";
+    updateControls();
+  }
   if (loaded && date !== previousDate) turnDiary(date > previousDate);
   if (loaded && visibleMonth.getTime() !== previousMonth) {
     turnMonth($("calendar-days"), visibleMonth.getTime() > previousMonth);
@@ -292,7 +325,8 @@ function renderCharacterCount() {
 }
 
 function countCharacters(text) {
-  return [...text.replace(/\s/g, "")].length;
+  // Count each surrogate pair as one character, without allocating an array of code points.
+  return text.replace(/\s|[\uD800-\uDBFF](?=[\uDC00-\uDFFF])/g, "").length;
 }
 
 function setSaveState(state, message) {
@@ -320,11 +354,12 @@ function noteButton(label, action, title = label) {
   return button;
 }
 
-function renderNotes() {
+function renderNotes({ reset = false, targetID } = {}) {
   const list = $("note-list");
-  const previousScroll = list.dataset.view === noteView ? list.scrollTop : 0;
+  const samePage = !reset && list.dataset.view === noteView;
+  const previousScroll = samePage ? list.scrollTop : 0;
   list.dataset.view = noteView;
-  const pendingCount = book.notes.filter((note) => viewForNote(note) === "pending").length;
+  const pendingCount = book.notes.reduce((count, note) => count + (viewForNote(note) === "pending"), 0);
   $("pending-count").textContent = pendingCount;
   $("pending-count").setAttribute("aria-label", pendingCount + " 条待整理");
   for (const [name, id] of Object.entries(noteTabs)) {
@@ -334,7 +369,7 @@ function renderNotes() {
   const homeDate = noteView === "archived" && notesCurrentOnly ? activeDate : "";
   const notes = book.notes.filter((note) => viewForNote(note) === noteView &&
     (!homeDate || note.diaryDate === homeDate) && noteMatches(note.text, terms)).reverse();
-  visibleNoteCount = notes.length;
+  filteredNotes = notes;
   $("note-filter-summary").textContent = terms.length ? notes.length + " 条" : "";
   if (batchMode) {
     const visible = new Set(notes.map((note) => note.id));
@@ -344,7 +379,14 @@ function renderNotes() {
     if (!notes.length) batchMode = false;
   }
   if (noteView === "pending") notes.sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
-  const cards = notes.map((note) => {
+  const index = targetID ? notes.findIndex((note) => note.id === targetID) : (samePage ? notePager.start : 0);
+  renderNotePage(index, previousScroll);
+}
+
+function renderNotePage(index, previousScroll) {
+  const list = $("note-list");
+  const target = dateFormatter.format(fromKey(activeDate));
+  const cards = notePager.slice(filteredNotes, index).map((note) => {
     const card = el("article", "note-card");
     card.dataset.noteId = note.id;
     const header = el("div", "note-header");
@@ -376,7 +418,6 @@ function renderNotes() {
     if (noteView === "trash") {
       actions.append(noteButton("恢复", "restore"));
     } else if (noteView === "pending") {
-      const target = dateFormatter.format(fromKey(activeDate));
       actions.append(noteButton("加入本篇", "attach", "加入 " + target + " 的日记"));
     } else {
       const link = el("button", "archive-link", "查看 " + dateFormatter.format(fromKey(note.diaryDate)) + " 日记 ↗");
@@ -388,6 +429,8 @@ function renderNotes() {
     return card;
   });
   if (!cards.length) {
+    const terms = noteFilterTerms();
+    const homeDate = noteView === "archived" && notesCurrentOnly;
     const empty = el("div", "notes-empty");
     const messages = {
       pending: "没有待整理的随手记",
@@ -396,11 +439,12 @@ function renderNotes() {
     };
     const icon = el("span", "empty-icon");
     icon.setAttribute("aria-hidden", "true");
-    icon.append(el("span", "icon icon-book"));
+    icon.append(document.querySelector("#notes-heading .glyph").cloneNode(true));
     const message = terms.length ? "没有匹配的随手记" : (homeDate ? "本篇没有随手记素材" : messages[noteView]);
     empty.append(icon, el("strong", "", message));
     if (noteView === "pending" && !terms.length) {
-      const compose = noteButton("写一条", "compose");
+      empty.append(el("p", "", "随时记下一句话，写日记时再加入。"));
+      const compose = noteButton("写一条随手记", "compose");
       compose.classList.add("button", "secondary");
       compose.setAttribute("aria-haspopup", "dialog");
       empty.append(compose);
@@ -429,7 +473,7 @@ function setNoteFilter(open) {
     noteQuery.focus();
   } else {
     noteQuery.value = "";
-    renderNotes();
+    renderNotes({ reset: true });
     $("toggle-note-filter").focus();
   }
 }
@@ -460,6 +504,7 @@ function updateControls() {
   $("open-mood").disabled = unavailable;
   $("open-review").disabled = unavailable;
   $("open-data").disabled = unavailable;
+  $("sidebar-settings").disabled = unavailable;
   $("open-history").disabled = unavailable;
   updateHistoryControls();
   updateTagsButton();
@@ -473,12 +518,12 @@ function updateControls() {
   $("previous-day").disabled = unavailable || activeDate === "0001-01-01";
   $("next-day").disabled = unavailable || activeDate === "9999-12-31";
   $("confirm-date").disabled = unavailable || !pickerDate;
-  $("notes-target").textContent = "加入本篇 · " + dateFormatter.format(fromKey(activeDate));
+  $("notes-target").textContent = "加入 " + dateFormatter.format(fromKey(activeDate)) + " 的日记";
   $("notes-target").hidden = noteView !== "pending";
   $("notes-current-only").hidden = noteView !== "archived";
   $("notes-current-only").setAttribute("aria-pressed", String(notesCurrentOnly));
-  $("note-list-toolbar").hidden = visibleNoteCount === 0 && noteView !== "archived";
-  $("batch-mode").hidden = visibleNoteCount === 0;
+  $("note-list-toolbar").hidden = filteredNotes.length === 0 && noteView !== "archived";
+  $("batch-mode").hidden = filteredNotes.length === 0;
   $("batch-mode").textContent = editingBatch ? "取消多选" : "多选";
   $("batch-mode").setAttribute("aria-pressed", String(editingBatch));
   $("merge-controls").hidden = !editingBatch;
@@ -486,7 +531,7 @@ function updateControls() {
   $("batch-trash").hidden = noteView === "trash";
   $("batch-restore").hidden = noteView !== "trash";
   $("selection-count").textContent = selected.size ? "已选 " + selected.size + " 条" : "请选择随手记";
-  $("select-all-notes").textContent = selected.size === visibleNoteCount ? "取消全选" : "全选";
+  $("select-all-notes").textContent = selected.size === filteredNotes.length ? "取消全选" : "全选";
 }
 
 function updateFavoriteButton() {
@@ -558,7 +603,7 @@ function updateExportControls() {
   const unavailable = busy || closing || !loaded;
   const current = title.value.trim() || body.value.trim() || savedDiary.mood;
   $("export-current").disabled = unavailable || !current;
-  $("export-all").disabled = unavailable || !(current || book.diaries.some((diary) => diary.date !== activeDate));
+  $("export-all").disabled = unavailable || !(current || diaryDates.some((date) => date !== activeDate));
   $("export-backup").disabled = unavailable;
   $("preview-import").disabled = unavailable;
   $("apply-import").disabled = unavailable || !backupPreview || !(backupPreview.diaries || backupPreview.notes || backupPreview.versions || backupPreview.draft);
@@ -615,8 +660,8 @@ async function flushDiary() {
   if (clearedText) showToast("已保留清空前的版本", { type: "history", date });
 }
 
-function scheduleSave() {
-  renderCharacterCount();
+function scheduleSave(event) {
+  if (event?.target !== title) renderCharacterCount();
   updateFavoriteButton();
   updateTagsButton();
   updateReaderButton();
@@ -828,7 +873,7 @@ function hideToast() {
   $("toast").hidden = true;
 }
 
-function selectNoteTab(view) {
+function selectNoteTab(view, targetID) {
   const previous = noteView;
   if (previous !== view) {
     selected.clear();
@@ -836,7 +881,7 @@ function selectNoteTab(view) {
     cancelNoteMotion();
   }
   noteView = view;
-  renderNotes();
+  renderNotes({ targetID });
   if (previous !== view) {
     const views = Object.keys(noteTabs);
     changeNoteTab(views.indexOf(view) > views.indexOf(previous));
@@ -1188,11 +1233,10 @@ function updateSearchTags(selectedTag) {
   searchTag.disabled = tags.size === 0;
 }
 
-function searchItems(terms) {
+function buildSearchIndex() {
   const favorites = searchScope === "favorites";
   const memories = searchScope === "memories";
   const tag = searchTag.value;
-  if (!terms.length && !tag && searchScope === "all") return [];
   const diaries = memories ? pastDiaries() : workingDiaries();
   const items = diaries.filter((diary) => {
     return (!favorites || diary.favorite) && (!tag || diary.tags?.some((label) => tagKey(label) === tag));
@@ -1220,11 +1264,18 @@ function searchItems(terms) {
       content: note.text,
     });
   }
-  return items.filter((item) => {
-    const date = fromKey(item.date);
-    const searchable = [item.heading, item.content, item.date, calendarDayLabel(date, false), item.mood, ...(item.tags ?? [])].join(" ").toLocaleLowerCase();
-    return terms.every((term) => searchable.includes(term));
-  }).sort((a, b) => b.order - a.order);
+  return items.sort((a, b) => b.order - a.order);
+}
+
+function searchItems(terms) {
+  if (!terms.length && !searchTag.value && searchScope === "all") return [];
+  searchIndex ??= buildSearchIndex();
+  if (!terms.length) return searchIndex;
+  return searchIndex.filter((item) => {
+    item.searchable ??= [item.heading, item.content, item.date, calendarDayLabel(fromKey(item.date), false),
+      item.mood, ...(item.tags ?? [])].join(" ").toLocaleLowerCase();
+    return terms.every((term) => item.searchable.includes(term));
+  });
 }
 
 function previewText(content, terms) {
@@ -1257,20 +1308,32 @@ function searchPattern(terms) {
 
 function renderSearch() {
   const terms = searchTerms();
-  const matches = searchItems(terms);
-  searchHits = matches.slice(0, 50);
-  searchSelection = -1;
+  searchHits = searchItems(terms);
   const context = searchScope === "memories" ? dateFormatter.format(fromKey(activeDate)) : "";
   $("search-all").setAttribute("aria-pressed", String(searchScope === "all"));
   $("search-favorites").setAttribute("aria-pressed", String(searchScope === "favorites"));
   $("search-memories").setAttribute("aria-pressed", String(searchScope === "memories"));
-  $("search-summary").textContent = searchSummary(terms, matches.length, context);
+  $("search-summary").textContent = searchSummary(terms, searchHits.length, context);
+  renderSearchPage(0);
+}
+
+function renderSearchPage(start) {
+  searchSelection = -1;
+  searchInput.removeAttribute("aria-activedescendant");
+  const terms = searchTerms();
   const pattern = searchPattern(terms);
-  const rows = searchHits.map((item, index) => {
+  const rows = searchPager.slice(searchHits, start).map((item, offset) => {
+    const index = searchPager.start + offset;
     const button = el("button", "search-result");
     const label = item.type === "diary" ? (item.favorite ? "已收藏" : item.mood || "日记") : (item.view === "archived" ? "已整理" : "待整理");
     button.type = "button";
     button.dataset.searchIndex = index;
+    button.id = "search-hit-" + index;
+    button.tabIndex = -1;
+    button.setAttribute("role", "option");
+    button.setAttribute("aria-selected", "false");
+    button.setAttribute("aria-posinset", index + 1);
+    button.setAttribute("aria-setsize", searchHits.length);
     button.append(
       searchResultText("search-result-title", item.heading, pattern),
       el("span", "search-result-meta", label + " · " + calendarDayLabel(fromKey(item.date), false)),
@@ -1280,6 +1343,7 @@ function renderSearch() {
     return button;
   });
   $("search-results").replaceChildren(...rows);
+  $("search-results").scrollTop = 0;
 }
 
 function searchSummary(terms, count, context) {
@@ -1288,12 +1352,12 @@ function searchSummary(terms, count, context) {
     if (terms.length || searchTag.value) return "没有匹配的记录";
     return context ? "往年的 " + context + " 没有日记" : "还没有收藏的日记";
   }
-  if (count > searchHits.length) return "显示 " + count + " 条结果中的前 50 条";
   return context ? "往年的 " + context + " · " + count + " 篇日记" : "找到 " + count + " 条记录";
 }
 
 function openSearch(scope = "all", tag = "") {
-  if (closing || !loaded) return;
+  if (busy || closing || !loaded) return;
+  searchIndex = undefined;
   searchScope = scope;
   if (scope !== "all" || tag) searchInput.value = "";
   updateSearchTags(tagKey(tag));
@@ -1321,7 +1385,7 @@ function openSearchResult(index) {
     if (notesCurrentOnly && item.view === "archived" && book.notes.find((note) => note.id === item.id)?.diaryDate !== activeDate) {
       notesCurrentOnly = false;
     }
-    selectNoteTab(item.view);
+    selectNoteTab(item.view, item.id);
     const card = [...$("note-list").children].find((node) => node.dataset.noteId === item.id);
     if (!card) return;
     card.classList.add("note-highlight");
@@ -1352,12 +1416,16 @@ function openSearchResult(index) {
 function moveSearchSelection(delta) {
   if (!searchHits.length) return;
   const rows = $("search-results").children;
-  rows[searchSelection]?.removeAttribute("aria-current");
-  searchSelection = searchSelection < 0 && delta < 0
-    ? rows.length - 1
-    : (searchSelection + delta + rows.length) % rows.length;
-  rows[searchSelection].setAttribute("aria-current", "true");
-  rows[searchSelection].scrollIntoView({ block: "nearest" });
+  rows[searchSelection - searchPager.start]?.setAttribute("aria-selected", "false");
+  const next = searchSelection < 0
+    ? searchPager.start + (delta < 0 ? rows.length - 1 : 0)
+    : (searchSelection + delta + searchHits.length) % searchHits.length;
+  if (next < searchPager.start || next >= searchPager.start + rows.length) renderSearchPage(next);
+  searchSelection = next;
+  const row = rows[next - searchPager.start];
+  row.setAttribute("aria-selected", "true");
+  searchInput.setAttribute("aria-activedescendant", row.id);
+  row.scrollIntoView({ block: "nearest" });
 }
 
 title.addEventListener("input", scheduleSave);
@@ -1392,8 +1460,7 @@ function closeNotes() {
 $("close-notes").addEventListener("click", closeNotes);
 $("toggle-note-filter").addEventListener("click", () => setNoteFilter($("note-filter").hidden));
 noteQuery.addEventListener("input", () => {
-  $("note-list").scrollTop = 0;
-  renderNotes();
+  renderNotes({ reset: true });
 });
 noteQuery.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || event.isComposing) return;
@@ -1417,6 +1484,7 @@ $("open-favorites").addEventListener("click", () => openSearch("favorites"));
 $("open-memories").addEventListener("click", () => openSearch("memories"));
 for (const [id, scope] of [["search-all", "all"], ["search-favorites", "favorites"], ["search-memories", "memories"]]) {
   $(id).addEventListener("click", () => {
+    searchIndex = undefined;
     searchScope = scope;
     renderSearch();
   });
@@ -1472,7 +1540,9 @@ $("open-mood").addEventListener("click", () => {
 });
 $("close-mood").addEventListener("click", () => moodDialog.close());
 $("clear-mood").addEventListener("click", () => saveMood(""));
+$("sidebar-settings").addEventListener("click", () => $("open-data").click());
 $("open-data").addEventListener("click", () => {
+  if (backupPreview?.id) call("CancelBackupImport", backupPreview.id).catch(() => {});
   backupPreview = undefined;
   $("data-error").hidden = true;
   renderBackupPreview();
@@ -1501,6 +1571,7 @@ $("preview-import").addEventListener("click", () => runAction(async () => {
   renderBackupPreview();
 }));
 $("cancel-import").addEventListener("click", () => {
+  if (backupPreview?.id) call("CancelBackupImport", backupPreview.id).catch(() => {});
   backupPreview = undefined;
   $("data-error").hidden = true;
   renderBackupPreview();
@@ -1604,7 +1675,16 @@ $("restore-version").addEventListener("click", () => runAction(async () => {
 }));
 $("close-search").addEventListener("click", () => searchDialog.close());
 searchInput.addEventListener("input", renderSearch);
-searchTag.addEventListener("change", renderSearch);
+searchTag.addEventListener("change", () => {
+  searchIndex = undefined;
+  renderSearch();
+});
+searchDialog.addEventListener("close", () => {
+  if (searchDialog.open) return;
+  searchIndex = undefined;
+  searchHits = [];
+  $("search-results").replaceChildren();
+});
 searchInput.addEventListener("keydown", (event) => {
   if (event.isComposing) return;
   if (event.key === "Escape") {
@@ -1615,7 +1695,7 @@ searchInput.addEventListener("keydown", (event) => {
     moveSearchSelection(event.key === "ArrowDown" ? 1 : -1);
   } else if (event.key === "Enter") {
     event.preventDefault();
-    openSearchResult(Math.max(0, searchSelection));
+    openSearchResult(searchSelection < 0 ? searchPager.start : searchSelection);
   }
 });
 $("search-results").addEventListener("click", (event) => {
@@ -1651,17 +1731,15 @@ $("batch-mode").addEventListener("click", () => {
 });
 $("notes-current-only").addEventListener("click", () => {
   notesCurrentOnly = !notesCurrentOnly;
-  $("note-list").scrollTop = 0;
-  renderNotes();
+  renderNotes({ reset: true });
 });
 $("select-all-notes").addEventListener("click", () => {
-  const boxes = [...$("note-list").querySelectorAll("input[data-note]")];
-  const check = selected.size !== boxes.length;
+  const check = selected.size !== filteredNotes.length;
   selected.clear();
-  for (const box of boxes) {
-    box.checked = check;
-    if (check) selected.add(box.dataset.note);
+  if (check) {
+    for (const note of filteredNotes) selected.add(note.id);
   }
+  for (const box of $("note-list").querySelectorAll("input[data-note]")) box.checked = check;
   updateControls();
 });
 $("note-list").addEventListener("change", (event) => {
@@ -1740,8 +1818,7 @@ $("note-form").addEventListener("submit", (event) => {
     savedNoteDraft = noteInput.value = "";
     writeLocal(noteDraftKey, "");
     composeDialog.close();
-    if (noteView === "pending") $("note-list").scrollTop = 0;
-    renderNotes();
+    renderNotes({ reset: noteView === "pending" });
     if (noteView === "pending") {
       animateNotes(before, { kind: "add", ids: [book.notes.at(-1).id] });
     }
